@@ -20,7 +20,7 @@ import CommanderErrorBoundary from './CommanderErrorBoundary';
 import PageHeaderSlot from './PageHeaderSlot';
 import FloorCallAlert from './FloorCallAlert';
 import { canAccessRoute, getUpgradeTier, getTierConfig } from '../../../lib/commander/tierConfig';
-import { canRoleAccessRoute, isSensitiveRoute } from '../../../lib/commander/auth';
+import { canRoleAccessRoute, isSensitiveRoute } from '../../../lib/commander/roleAccess';
 import useClubBranding from '../../../lib/commander/useClubBranding';
 import { supabase } from '../../../lib/supabase';
 import { useHeaderPortrait } from '../../../lib/commander/headerPortrait';
