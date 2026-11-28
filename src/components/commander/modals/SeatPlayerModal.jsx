@@ -72,7 +72,7 @@ export default function SeatPlayerModal({
           seat_number: selectedSeat
         })
       });
-      if (!res.ok) throw new Error('Request failed');
+      if (!res.ok) throw new Error('Request Failed');
 
       const data = await res.json();
 
@@ -87,10 +87,10 @@ export default function SeatPlayerModal({
         broadcastChange('tables');
         broadcastChange('games');
       } else {
-        setError(data.error?.message || 'Failed to seat player');
+        setError(data.error?.message || 'Failed To Seat Player');
       }
     } catch (err) {
-      setError('Connection error. Please try again.');
+      setError('Connection Error. Please Try Again.');
     } finally {
       setSubmitting(false);
     }

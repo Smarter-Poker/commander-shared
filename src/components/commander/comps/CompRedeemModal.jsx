@@ -132,7 +132,7 @@ export default function CompRedeemModal({
 
           {/* Description */}
           <div>
-            <label className="block text-sm text-[#9FB3C8] mb-1">Description (optional)</label>
+            <label className="block text-sm text-[#9FB3C8] mb-1">Description (Optional)</label>
             <input
               type="text"
               value={description}

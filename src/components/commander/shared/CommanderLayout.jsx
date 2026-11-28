@@ -1095,8 +1095,8 @@ export default function CommanderLayout({ children, title }) {
           />
           <div className="cmd-approved-header__controls">
             <button type="button" className="cmd-approved-header__button cmd-approved-header__menu" onClick={() => setMenuOpen(true)} aria-label="Open Menu" />
-            <button type="button" className="cmd-approved-header__button cmd-approved-header__back" onClick={() => router.back()} aria-label="Go back" />
-            <button type="button" className="cmd-approved-header__button cmd-approved-header__hub" onClick={() => router.push('/hub')} aria-label="Go to the Hub" />
+            <button type="button" className="cmd-approved-header__button cmd-approved-header__back" onClick={() => router.back()} aria-label="Go Back" />
+            <button type="button" className="cmd-approved-header__button cmd-approved-header__hub" onClick={() => router.push('/hub')} aria-label="Go To The Hub" />
             <button type="button" className="cmd-approved-header__button cmd-approved-header__profile" onClick={() => router.push('/hub/profile')} aria-label="My Profile">
               <span className="cmd-approved-header__avatar-slot" aria-hidden="true">
                 <img
@@ -1125,7 +1125,7 @@ export default function CommanderLayout({ children, title }) {
           }}>
             <AlertCircle size={16} color="#EF4444" />
             <span style={{ fontSize: 12, color: '#EF4444', fontWeight: 600 }}>
-              You are offline - changes will not save until reconnected
+              You Are Offline - Changes Will Not Save Until Reconnected
             </span>
           </div>
         )}

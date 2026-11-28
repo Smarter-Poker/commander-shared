@@ -161,7 +161,7 @@ export async function sendPushToSegment({
 export async function notifySeatReady(userId, venueName, game, tableNumber) {
   return sendPushNotification({
     externalUserIds: [userId],
-    title: 'Your Seat is Ready!',
+    title: 'Your Seat Is Ready!',
     message: `${venueName}: Your seat for ${game} is ready at Table ${tableNumber}. Check in within 5 minutes.`,
     url: '/hub/commander',
     data: { type: 'seat_ready', venue: venueName },

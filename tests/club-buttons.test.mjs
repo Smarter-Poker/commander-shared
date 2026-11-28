@@ -58,8 +58,8 @@ test('Commander global header uses the approved row with wired controls and live
 
   for (const label of [
     'Open Menu',
-    'Go back',
-    'Go to the Hub',
+    'Go Back',
+    'Go To The Hub',
     'My Profile',
     'Diamond Wallet',
     'VIP',

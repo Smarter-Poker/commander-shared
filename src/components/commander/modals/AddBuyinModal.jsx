@@ -46,7 +46,7 @@ export default function AddBuyinModal({
           amount: buyinAmount
         })
       });
-      if (!res.ok) throw new Error('Request failed');
+      if (!res.ok) throw new Error('Request Failed');
 
       const data = await res.json();
 
@@ -56,10 +56,10 @@ export default function AddBuyinModal({
         broadcastChange('tables');
         broadcastChange('games');
       } else {
-        setError(data.error?.message || 'Failed to add buy-in');
+        setError(data.error?.message || 'Failed To Add Buy-In');
       }
     } catch (err) {
-      setError('Connection error. Please try again.');
+      setError('Connection Error. Please Try Again.');
     } finally {
       setSubmitting(false);
     }
@@ -83,7 +83,7 @@ export default function AddBuyinModal({
               <DollarSign className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-white">Add Buy-in</h2>
+              <h2 className="text-lg font-semibold text-white">Add Buy-In</h2>
               <p className="text-sm text-[#9FB3C8]">
                 {session.player_name || 'Player'} - Seat {session.seat_number}
               </p>
@@ -107,7 +107,7 @@ export default function AddBuyinModal({
 
           {/* Current total */}
           <div className="p-3 bg-[#0D192E] rounded-lg">
-            <p className="text-sm text-[#9FB3C8]">Current Total Buy-in</p>
+            <p className="text-sm text-[#9FB3C8]">Current Total Buy-In</p>
             <p className="text-xl font-bold text-white">
               ${session.total_buyin || 0}
             </p>

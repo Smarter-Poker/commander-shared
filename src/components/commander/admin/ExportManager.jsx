@@ -11,9 +11,9 @@ import {
 } from 'lucide-react';
 
 const EXPORT_TYPES = [
-  { value: 'players', label: 'Player Stats', icon: Users, description: 'Player Statistics and Visit History' },
+  { value: 'players', label: 'Player Stats', icon: Users, description: 'Player Statistics And Visit History' },
   { value: 'sessions', label: 'Sessions', icon: Activity, description: 'Player Session Data' },
-  { value: 'tournaments', label: 'Tournaments', icon: Trophy, description: 'Tournament Results and Entries' },
+  { value: 'tournaments', label: 'Tournaments', icon: Trophy, description: 'Tournament Results And Entries' },
   { value: 'analytics', label: 'Analytics', icon: Table, description: 'Daily Analytics Data' },
   { value: 'promotions', label: 'Promotions', icon: Gift, description: 'Promotion Awards' },
   { value: 'comps', label: 'Comps', icon: DollarSign, description: 'Comp Transactions' },
@@ -228,7 +228,7 @@ export default function ExportManager({
           {/* Date range */}
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm text-[#9FB3C8] mb-2">From Date (optional)</label>
+              <label className="block text-sm text-[#9FB3C8] mb-2">From Date (Optional)</label>
               <input
                 type="date"
                 value={formData.date_from}
@@ -237,7 +237,7 @@ export default function ExportManager({
               />
             </div>
             <div>
-              <label className="block text-sm text-[#9FB3C8] mb-2">To Date (optional)</label>
+              <label className="block text-sm text-[#9FB3C8] mb-2">To Date (Optional)</label>
               <input
                 type="date"
                 value={formData.date_to}

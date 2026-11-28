@@ -29,7 +29,7 @@ export default function ScanMemberModal({ isOpen, onClose, venueId, onMemberFoun
             if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
             setScanning(true);
             detectQR();
-        } catch { setError('Camera access denied. Use manual entry below.'); }
+        } catch { setError('Camera Access Denied. Use Manual Entry Below.'); }
     }, []);
 
     const stopScanning = useCallback(() => {
@@ -60,7 +60,7 @@ export default function ScanMemberModal({ isOpen, onClose, venueId, onMemberFoun
             });
             if (!res.ok) throw new Error(`Request failed (${res.status})`);
             const data = await res.json();
-            if (!res.ok || !data.success) throw new Error(data.error || 'Member not found');
+            if (!res.ok || !data.success) throw new Error(data.error || 'Member Not Found');
             setMember(data.data.member);
             broadcastChange('members'); // Push check-in event dynamically
             if (onMemberFound) onMemberFound(data.data.member);

@@ -169,7 +169,7 @@ function LeaderboardDisplay({
       <div className="divide-y divide-[#445E77]">
         {entries.length === 0 ? (
           <div className="p-8 text-center text-[#8FA6BE]">
-            No entries yet
+            No Entries Yet
           </div>
         ) : (
           entries.slice(0, 10).map((entry, idx) => {

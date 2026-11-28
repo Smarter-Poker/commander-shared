@@ -42,7 +42,7 @@ export async function sendTournamentNotification(phone, venue, tournament, minut
 export async function sendSms(phone, message) {
   const normalizedPhone = normalizePhoneNumber(phone);
   if (!normalizedPhone) {
-    return { success: false, error: 'Invalid phone number format' };
+    return { success: false, error: 'Invalid Phone Number Format' };
   }
   const result = await sendSMS(normalizedPhone, message);
   // Map twilio.js response format to notifications format for backward compatibility

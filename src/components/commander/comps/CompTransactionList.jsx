@@ -143,7 +143,7 @@ function CompTransactionList({
           disabled={isLoading}
           className="w-full py-3 text-center text-sm font-medium text-[#22D3EE] hover:bg-[#132240] rounded-lg transition-colors"
         >
-          {isLoading ? 'Loading...' : 'Load more transactions'}
+          {isLoading ? 'Loading...' : 'Load More Transactions'}
         </button>
       )}
     </div>

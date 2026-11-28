@@ -99,7 +99,7 @@ export default function CompIssueModal({
           {/* Amount */}
           <div>
             <label className="block text-sm text-[#9FB3C8] mb-1">
-              {mode === 'add' ? 'Amount to Issue' : 'Amount to Deduct'}
+              {mode === 'add' ? 'Amount To Issue' : 'Amount To Deduct'}
             </label>
             <div className="relative">
               <DollarSign

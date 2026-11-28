@@ -181,7 +181,7 @@ export default function MultiVenueDashboard({
           />
           <SummaryCard
             icon={DollarSign}
-            label="Today's Buy-ins"
+            label="Today's Buy-Ins"
             value={`$${(summary.today?.buyin || 0).toLocaleString()}`}
             color="#22D3EE"
           />
@@ -207,7 +207,7 @@ export default function MultiVenueDashboard({
             </div>
             <div>
               <div className="text-2xl font-bold text-green-400">${(summary.week.buyin || 0).toLocaleString()}</div>
-              <div className="text-sm text-[#9FB3C8]">Total Buy-ins</div>
+              <div className="text-sm text-[#9FB3C8]">Total Buy-Ins</div>
             </div>
           </div>
         </div>
