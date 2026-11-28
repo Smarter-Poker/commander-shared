@@ -14,9 +14,9 @@ import { Printer } from 'lucide-react';
 
 const TIER_COLORS = {
     standard: { bg: '#2A4560', text: '#F2F7FF', accent: '#1981EC' },
-    gold: { bg: '#78350F', text: '#FEF3C7', accent: '#22D3EE' },
+    gold: { bg: '#78350F', text: '#E0F2FE', accent: '#22D3EE' },
     platinum: { bg: '#1E293B', text: '#F1F5F9', accent: '#A9BDD1' },
-    vip: { bg: '#2E1065', text: '#F3E8FF', accent: '#5AA9FF' },
+    vip: { bg: '#0B1E3A', text: '#F3E8FF', accent: '#5AA9FF' },
 };
 
 export default function MemberCard({ member, venueName, qrCodeUrl, onPrint }) {

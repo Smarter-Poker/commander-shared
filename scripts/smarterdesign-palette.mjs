@@ -57,6 +57,25 @@ const MAP = {
   'C084FC': { all: '93C5FD' },
   'A78BFA': { all: '93C5FD' },
   'EC4899': { all: '38BDF8' },
+  // Gold / goldenrod / pale yellow (the waitlist board and badges).
+  'D4AF37': { all: '86DAFF' },
+  'DAA520': { all: '5FB8E0' },
+  'B8860B': { all: '3A8FC0' },
+  'F0AD4E': { all: '22D3EE' },
+  'FEF3C7': { all: 'E0F2FE' },
+  'FED7AA': { all: 'E0F2FE' },
+  '52451E': { all: '1E3A52' },
+  '6B5C2C': { all: '2C4A66' },
+  // Remaining purples and magentas (including brand tints).
+  '9333EA': { all: '3B82F6' },
+  '9146FF': { all: '5AA9FF' },
+  '2E1065': { all: '0B1E3A' },
+  '351E52': { all: '10264A' },
+  '4B2C6B': { all: '17325A' },
+  '6B2D8B': { all: '1E4A80' },
+  '880E4F': { all: '0E3A5F' },
+  'E4405F': { all: '38BDF8' },
+  'FF3366': { all: '38BDF8' },
   'DB2777': { all: '0EA5E9' },
   'F472B6': { all: '7DD3FC' },
   'D946EF': { all: '38BDF8' },
@@ -84,6 +103,10 @@ const RGBA = [
   [/rgba?\(\s*168\s*,\s*85\s*,\s*247\b/g, 'rgba(90, 169, 255'],
   [/rgba?\(\s*236\s*,\s*72\s*,\s*153\b/g, 'rgba(56, 189, 248'],
   [/rgba?\(\s*24\s*,\s*119\s*,\s*242\b/g, 'rgba(25, 129, 236'],
+  [/rgba?\(\s*212\s*,\s*175\s*,\s*55\b/g, 'rgba(134, 218, 255'],
+  [/rgba?\(\s*180\s*,\s*150\s*,\s*60\b/g, 'rgba(95, 184, 224'],
+  [/rgba?\(\s*80\s*,\s*60\s*,\s*10\b/g, 'rgba(10, 40, 70'],
+  [/rgba?\(\s*255\s*,\s*51\s*,\s*102\b/g, 'rgba(56, 189, 248'],
 ];
 
 const NAMED = { yellow: 'cyan', amber: 'cyan', purple: 'sky', violet: 'sky', fuchsia: 'sky', pink: 'sky' };

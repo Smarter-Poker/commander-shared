@@ -7,9 +7,9 @@ import React from 'react';
 import { Trophy, Medal, Calendar, Users, Award, ChevronRight } from 'lucide-react';
 
 const RANK_STYLES = {
-  1: { bg: '#FEF3C7', text: '#92400E', icon: '#22D3EE' },
+  1: { bg: '#E0F2FE', text: '#92400E', icon: '#22D3EE' },
   2: { bg: '#E5E7EB', text: '#374151', icon: '#9CA3AF' },
-  3: { bg: '#FED7AA', text: '#9A3412', icon: '#F97316' }
+  3: { bg: '#E0F2FE', text: '#9A3412', icon: '#F97316' }
 };
 
 function LeaderboardDisplay({
