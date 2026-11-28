@@ -75,6 +75,9 @@ const MAP = {
   '6B2D8B': { all: '1E4A80' },
   '880E4F': { all: '0E3A5F' },
   'E4405F': { all: '38BDF8' },
+  // Indigo reads as violet beside the cobalt; keep it in the blue family.
+  '6366F1': { all: '3B82F6' },
+  '4F46E5': { all: '2563EB' },
   'FF3366': { all: '38BDF8' },
   'DB2777': { all: '0EA5E9' },
   'F472B6': { all: '7DD3FC' },

@@ -8,7 +8,7 @@ const ACTION_MAP = {
   sit_down: { icon: User, color: '#10B981', label: 'Seated' },
   stand_up: { icon: User, color: '#EF4444', label: 'Stood Up' },
   buy_in: { icon: PlusCircle, color: '#22D3EE', label: 'Buy In' },
-  cash_out: { icon: ArrowUpCircle, color: '#6366F1', label: 'Cash Out' },
+  cash_out: { icon: ArrowUpCircle, color: '#3B82F6', label: 'Cash Out' },
   fold: { icon: ArrowDownCircle, color: '#6B7280', label: 'Fold' },
   bet: { icon: PlusCircle, color: '#5AA9FF', label: 'Bet/Raise' },
   check: { icon: Pause, color: '#9CA3AF', label: 'Check' },

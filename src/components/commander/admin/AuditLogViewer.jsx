@@ -34,7 +34,7 @@ const ACTION_COLORS = {
   player: '#38BDF8',
   promotion: '#EF4444',
   comp: '#14B8A6',
-  settings: '#6366F1',
+  settings: '#3B82F6',
   staff: '#F97316',
   export: '#06B6D4',
   admin: '#DC2626'
