@@ -473,7 +473,7 @@ export default function CommanderLayout({ children, title }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ venue_id: venueId, pin_code: pinInput }),
       });
-      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      if (!res.ok) throw new Error(`Request Failed (${res.status})`);
       const data = await res.json();
       if (!res.ok || !data.data?.staff) {
         const nextAttempts = pinAttempts + 1;
@@ -1195,7 +1195,7 @@ export default function CommanderLayout({ children, title }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <AlertCircle size={16} color="#22D3EE" />
               <span style={{ fontSize: 12, color: '#22D3EE', fontWeight: 600 }}>
-                Session expires in ~{sessionExpiring.minutesLeft} min - save your work
+                Session Expires In ~{sessionExpiring.minutesLeft} Min - Save Your Work
               </span>
             </div>
             <button onClick={() => setSessionExpiring(null)} style={{

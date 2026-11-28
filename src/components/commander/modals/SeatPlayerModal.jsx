@@ -142,7 +142,7 @@ export default function SeatPlayerModal({
             <div className="text-center py-8">
               <p className="text-[#9FB3C8]">No Matching Games Available</p>
               <p className="text-sm text-[#8FA6BE] mt-1">
-                Open a {player.stakes} {player.game_type?.toUpperCase()} game first
+                Open A {player.stakes} {player.game_type?.toUpperCase()} Game First
               </p>
             </div>
           ) : (
@@ -218,7 +218,7 @@ export default function SeatPlayerModal({
               ) : (
                 <>
                   <UserPlus className="w-5 h-5" />
-                  Seat at Position {selectedSeat || '?'}
+                  Seat At Position {selectedSeat || '?'}
                 </>
               )}
             </button>

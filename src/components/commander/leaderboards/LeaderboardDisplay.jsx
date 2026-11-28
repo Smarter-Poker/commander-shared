@@ -83,7 +83,7 @@ function LeaderboardDisplay({
                 >
                   {leaderboard.status}
                 </span>
-                <span>{entries.length} participants</span>
+                <span>{entries.length} Participants</span>
               </div>
             </div>
           </div>
@@ -240,7 +240,7 @@ function LeaderboardDisplay({
           onClick={() => onViewDetails(leaderboard)}
           className="w-full py-3 text-center text-sm font-medium text-[#22D3EE] hover:bg-[#132240] transition-colors border-t border-[#445E77]"
         >
-          View all {entries.length} participants
+          View All {entries.length} Participants
         </button>
       )}
     </div>

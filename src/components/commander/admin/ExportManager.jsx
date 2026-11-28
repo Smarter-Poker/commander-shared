@@ -82,7 +82,7 @@ function ExportJobCard({ job, onDownload, onRefresh }) {
               style={{ width: `${job.progress}%`, backgroundColor: '#22D3EE' }}
             />
           </div>
-          <div className="text-xs text-[#8FA6BE] mt-1">{job.progress}% complete</div>
+          <div className="text-xs text-[#8FA6BE] mt-1">{job.progress}% Complete</div>
         </div>
       )}
 
@@ -90,10 +90,10 @@ function ExportJobCard({ job, onDownload, onRefresh }) {
       {job.status === 'completed' && (
         <div className="mt-3 flex items-center justify-between">
           <div className="flex items-center gap-4 text-xs text-[#8FA6BE]">
-            <span>{job.row_count?.toLocaleString() || 0} rows</span>
+            <span>{job.row_count?.toLocaleString() || 0} Rows</span>
             <span>{formatFileSize(job.file_size)}</span>
             {job.date_from && job.date_to && (
-              <span>{job.date_from} to {job.date_to}</span>
+              <span>{job.date_from} To {job.date_to}</span>
             )}
           </div>
           <button

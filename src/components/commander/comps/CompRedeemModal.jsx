@@ -145,7 +145,7 @@ export default function CompRedeemModal({
           {/* Error for insufficient balance */}
           {parseFloat(amount) > currentBalance && (
             <div className="text-red-400 text-sm text-center">
-              Insufficient balance. Maximum: ${currentBalance.toFixed(2)}
+              Insufficient Balance. Maximum: ${currentBalance.toFixed(2)}
             </div>
           )}
 

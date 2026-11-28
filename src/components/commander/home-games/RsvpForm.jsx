@@ -128,7 +128,7 @@ export default function RsvpForm({
               ))}
             </select>
             <span className="text-sm text-[#9FB3C8]">
-              Max {maxGuests} guest{maxGuests === 1 ? '' : 's'} allowed
+              Max {maxGuests} Guest{maxGuests === 1 ? '' : 's'} Allowed
             </span>
           </div>
 

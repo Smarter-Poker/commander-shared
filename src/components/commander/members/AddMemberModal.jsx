@@ -293,7 +293,7 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                         </div>
                         <div>
                             <h2 className="text-lg font-bold text-[#F2F7FF]">New Club Member</h2>
-                            <p className="text-xs text-[#BDD0E2]">Step {step} of 4</p>
+                            <p className="text-xs text-[#BDD0E2]">Step {step} Of 4</p>
                         </div>
                     </div>
                     <button onClick={handleClose} className="p-2 hover:bg-[#132A42] rounded-lg">

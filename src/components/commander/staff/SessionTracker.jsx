@@ -106,7 +106,7 @@ function SessionRow({ session, onCheckout, onView }) {
               {formatDuration(duration)}
             </span>
             {session.games_played > 0 && (
-              <span>{session.games_played} games</span>
+              <span>{session.games_played} Games</span>
             )}
             {session.total_buyin > 0 && (
               <span className="flex items-center gap-1">

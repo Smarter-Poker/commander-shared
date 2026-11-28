@@ -193,7 +193,7 @@ export default function MustMoveModal({
                   <Users className="w-12 h-12 text-[#8FA6BE] mx-auto mb-2" />
                   <p className="text-[#9FB3C8]">No Compatible Games Available</p>
                   <p className="text-sm text-[#8FA6BE] mt-1">
-                    Open another {game.stakes} {game.game_type?.toUpperCase()} game first
+                    Open Another {game.stakes} {game.game_type?.toUpperCase()} Game First
                   </p>
                 </div>
               ) : (

@@ -254,7 +254,7 @@ export async function purchaseFeatureAccess(userId, featureKey, cost, durationHo
                 p_user_id: userId,
                 p_amount: -cost,
                 p_type: 'feature_unlock',
-                p_description: description || `${featureKey} - ${durationHours} Hour Access (fallback)`,
+                p_description: description || `${featureKey} - ${durationHours} Hour Access (Fallback)`,
                 p_reference_id: null
             });
             if (directError) {

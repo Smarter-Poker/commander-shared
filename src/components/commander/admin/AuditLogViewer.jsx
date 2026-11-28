@@ -227,7 +227,7 @@ export default function AuditLogViewer({
       <div className="p-4 border-b border-[#445E77] flex items-center justify-between">
         <div>
           <h3 className="font-semibold text-white">Audit Logs</h3>
-          <p className="text-xs text-[#8FA6BE]">{total.toLocaleString()} total entries</p>
+          <p className="text-xs text-[#8FA6BE]">{total.toLocaleString()} Total Entries</p>
         </div>
         <button
           onClick={() => setShowFilters(!showFilters)}

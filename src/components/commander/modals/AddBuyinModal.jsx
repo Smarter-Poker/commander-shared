@@ -27,11 +27,11 @@ export default function AddBuyinModal({
     if (!buyinAmount || buyinAmount <= 0) return;
 
     if (minBuyin > 0 && buyinAmount < minBuyin) {
-      setError(`Minimum buy-in is $${minBuyin}`);
+      setError(`Minimum Buy-In Is $${minBuyin}`);
       return;
     }
     if (maxBuyin > 0 && buyinAmount > maxBuyin) {
-      setError(`Maximum buy-in is $${maxBuyin}`);
+      setError(`Maximum Buy-In Is $${maxBuyin}`);
       return;
     }
 
@@ -154,7 +154,7 @@ export default function AddBuyinModal({
             </div>
             {(minBuyin > 0 || maxBuyin < 999999) && (
               <p className="text-xs text-[#9FB3C8] mt-1">
-                Buy-in range: ${minBuyin} - ${maxBuyin}
+                Buy-In Range: ${minBuyin} - ${maxBuyin}
               </p>
             )}
           </div>
@@ -175,7 +175,7 @@ export default function AddBuyinModal({
             ) : (
               <>
                 <DollarSign className="w-5 h-5" />
-                Add ${amount || 0} Buy-in
+                Add ${amount || 0} Buy-In
               </>
             )}
           </button>

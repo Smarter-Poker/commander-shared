@@ -112,7 +112,7 @@ function CompTransactionList({
                     </div>
                     <div className="text-xs text-[#8FA6BE] truncate">
                       {tx.description || (tx.source_type === 'session'
-                        ? `${tx.hours_played?.toFixed(1)}h played`
+                        ? `${tx.hours_played?.toFixed(1)}h Played`
                         : style.label
                       )}
                     </div>

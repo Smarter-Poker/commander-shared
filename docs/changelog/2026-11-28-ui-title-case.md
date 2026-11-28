@@ -5,7 +5,7 @@ Dan's house rule for Club Commander: every word of a UI label is capitalised
 written (RSVP, PIN, VIP, URL) and each part of a hyphenated word is
 capitalised ("Buy-In", "Check-In").
 
-45 files under `src/` (160 strings): toasts and inline errors
+48 files under `src/` (201 strings, including labels that open with a value such as "{n} Players" and "Page {n} Of {total}"): toasts and inline errors
 (`setError`, `setPinError`), placeholders, aria-labels, field labels,
 empty states, modal headings, promotion template copy shown on the TV
 boards, tier taglines, and the `error` / `message` values that the shared
@@ -16,7 +16,9 @@ return to the UI.
 Deliberately unchanged, because they are stored or compared values:
 hand names in `promotions/HighHandDisplay.jsx` ("Four of a Kind" is a saved
 `hand_type`), the comp ledger default descriptions in
-`comps/CompIssueModal.jsx`, `reason` codes from the Twilio and push helpers,
+`comps/CompIssueModal.jsx`, `reason` codes from the Twilio and push helpers, the SMS and push message
+bodies in `lib/commander/{twilio,notifications,pushNotifications}.js` (messages
+to a player's phone, written as sentences, not app labels),
 console/log text, and the long upstream-only club-page paragraph in
 `CommanderLayout.jsx` (prose, not a label).
 

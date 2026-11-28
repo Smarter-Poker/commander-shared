@@ -90,7 +90,7 @@ export async function requireStaff(req, res, venueId, allowedRoles = null) {
       success: false,
       error: {
         code: 'FORBIDDEN',
-        message: `Requires role: ${allowedRoles.join(' or ')}`
+        message: `Requires Role: ${allowedRoles.join(' or ')}`
       }
     });
     return null;
