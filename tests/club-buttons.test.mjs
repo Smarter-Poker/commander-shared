@@ -47,10 +47,14 @@ test('Commander global header uses the approved row with wired controls and live
   assert.match(layout, /cmd-approved-header__avatar/);
   assert.match(layout, /src=\{profileAvatar\}/);
   assert.match(layout, /contain: layout paint/);
-  assert.match(layout, /width: 58%/);
-  assert.match(layout, /aspect-ratio: \.78/);
-  assert.match(layout, /profile-updated/);
-  assert.match(layout, /smarter_poker_avatar_sync/);
+  // 2026-11-27: hub disc + hairline geometry; live photo via useHeaderPortrait,
+  // which owns the profile-updated / smarter_poker_avatar_sync listeners.
+  assert.match(layout, /width: 72%/);
+  assert.match(layout, /border: 0\.5px solid/);
+  assert.match(layout, /useHeaderPortrait\(supabase\)/);
+  const portrait = readFileSync(join(root, 'src/lib/commander/headerPortrait.js'), 'utf8');
+  assert.match(portrait, /profile-updated/);
+  assert.match(portrait, /smarter_poker_avatar_sync/);
 
   for (const label of [
     'Open Menu',
