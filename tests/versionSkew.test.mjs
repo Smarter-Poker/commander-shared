@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   VERSION_HEADER,
+  COMMANDER_HEALTH_PATH,
+  COMMANDER_SERVICE_NAME,
   RELOAD_COOLDOWN_MS,
   RELOAD_STORAGE_KEY,
   isChunkLoadError,
@@ -9,6 +11,7 @@ import {
   canAttemptSkewReload,
   triggerSafeReload,
   extractResponseVersion,
+  extractVerifiedHealthVersion,
 } from '../src/lib/commander/versionSkew.js';
 
 function createMemoryStorage(initial = {}) {
@@ -31,6 +34,8 @@ function createMemoryStorage(initial = {}) {
 
 test('constants have expected canonical values', () => {
   assert.equal(VERSION_HEADER, 'x-commander-version');
+  assert.equal(COMMANDER_HEALTH_PATH, '/api/commander/health');
+  assert.equal(COMMANDER_SERVICE_NAME, 'smarter-poker-commander');
   assert.equal(RELOAD_COOLDOWN_MS, 60_000);
   assert.equal(RELOAD_STORAGE_KEY, 'commander_skew_reload_at');
 });
@@ -92,11 +97,14 @@ test('isVersionSkewed detects real deployment skew and ignores empty/dev/identic
   assert.equal(isVersionSkewed('abc1234', 'abc1234'), false);
   assert.equal(isVersionSkewed(' abc1234 ', 'abc1234'), false);
 
-  // dev builds never skew
+  // dev and local builds never skew
   assert.equal(isVersionSkewed('dev', 'abc1234'), false);
   assert.equal(isVersionSkewed('abc1234', 'dev'), false);
   assert.equal(isVersionSkewed('DEV', 'abc1234'), false);
   assert.equal(isVersionSkewed('dev', 'dev'), false);
+  assert.equal(isVersionSkewed('local', 'abc1234'), false);
+  assert.equal(isVersionSkewed('abc1234', 'local'), false);
+  assert.equal(isVersionSkewed('LOCAL', 'abc1234'), false);
 
   // missing or non-string values never skew
   assert.equal(isVersionSkewed('', 'abc1234'), false);
@@ -214,4 +222,28 @@ test('extractResponseVersion reads and trims x-commander-version safely', () => 
     extractResponseVersion({ headers: { get() { throw new Error('boom'); } } }),
     null,
   );
+});
+
+test('extractVerifiedHealthVersion requires matching service identity before returning a version', () => {
+  const cmdHeaders = new Headers({ 'x-commander-version': '7ec06416' });
+  const cmdBody = { status: 'ok', service: 'smarter-poker-commander', version: '7ec06416' };
+
+  assert.equal(extractVerifiedHealthVersion({ headers: cmdHeaders }, cmdBody), '7ec06416');
+  assert.equal(
+    extractVerifiedHealthVersion({ headers: new Headers() }, { service: 'smarter-poker-commander', version: '  66b24029  ' }),
+    '66b24029',
+  );
+
+  // World Hub /api/health payload (no service field, 40-char hub SHA) MUST be rejected
+  // so proxied smarter.poker/commander/* sessions can never reload-loop against World Hub.
+  const hubBody = { status: 'ok', version: '1475d113d44a035a497a500fba9890ed51b7fe9a' };
+  assert.equal(extractVerifiedHealthVersion({ headers: new Headers() }, hubBody), null);
+  assert.equal(extractVerifiedHealthVersion({ headers: cmdHeaders }, hubBody), null);
+  assert.equal(
+    extractVerifiedHealthVersion({ headers: cmdHeaders }, { service: 'world-hub', version: '1475d113' }),
+    null,
+  );
+  assert.equal(extractVerifiedHealthVersion({ headers: cmdHeaders }, null), null);
+  assert.equal(extractVerifiedHealthVersion({ headers: cmdHeaders }, []), null);
+  assert.equal(extractVerifiedHealthVersion({ headers: cmdHeaders }, cmdBody, ''), null);
 });
