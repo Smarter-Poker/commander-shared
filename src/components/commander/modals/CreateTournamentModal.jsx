@@ -328,7 +328,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
             </button>
 
             <div className="py-1">
-              <p className="text-xs font-medium text-[#9FB3C8] uppercase tracking-wider">Pre-built Templates</p>
+              <p className="text-xs font-medium text-[#9FB3C8] uppercase tracking-wider">Pre-Built Templates</p>
             </div>
 
             {/* Template Cards */}
@@ -438,7 +438,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
 
             {/* Buy-in */}
             <div>
-              <label className="block text-sm font-medium text-white mb-1">Buy-in Amount</label>
+              <label className="block text-sm font-medium text-white mb-1">Buy-In Amount</label>
               <div className="grid grid-cols-5 gap-2 mb-2">
                 {[50, 100, 150, 200, 300].map((amount) => (
                   <button
@@ -503,7 +503,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
             {(tournamentType === 'bounty' || tournamentType === 'pko') && (
               <div>
                 <label className="block text-sm font-medium text-white mb-1">
-                  {tournamentType === 'pko' ? 'Starting Bounty (half of buy-in)' : 'Bounty Amount'}
+                  {tournamentType === 'pko' ? 'Starting Bounty (Half Of Buy-In)' : 'Bounty Amount'}
                 </label>
                 <div className="grid grid-cols-4 gap-2">
                   {[25, 50, 100, 200].map((b) => (
@@ -575,11 +575,11 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
                 {allowsAddon && (
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="text-xs text-[#9FB3C8]">Add-on Cost</label>
+                      <label className="text-xs text-[#9FB3C8]">Add-On Cost</label>
                       <input type="number" value={addonAmount} onChange={(e) => setAddonAmount(parseInt(e.target.value) || 0)} className="cmd-input w-full h-8 text-sm text-center" />
                     </div>
                     <div>
-                      <label className="text-xs text-[#9FB3C8]">Add-on Chips</label>
+                      <label className="text-xs text-[#9FB3C8]">Add-On Chips</label>
                       <input type="number" value={addonChips} onChange={(e) => setAddonChips(parseInt(e.target.value) || 0)} className="cmd-input w-full h-8 text-sm text-center" />
                     </div>
                   </div>
@@ -613,7 +613,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
 
             {/* Late Registration */}
             <div>
-              <label className="block text-sm font-medium text-white mb-1">Late Registration (levels)</label>
+              <label className="block text-sm font-medium text-white mb-1">Late Registration (Levels)</label>
               <div className="grid grid-cols-5 gap-2">
                 {[4, 6, 8, 10, 12].map((lvl) => (
                   <button
@@ -640,7 +640,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
               >
                 <span className="text-sm font-medium text-white flex items-center gap-2">
                   <Layers className="w-4 h-4 text-[#22D3EE]" />
-                  Blind Structure ({blindStructure.filter(l => !l.is_break).length} levels)
+                  Blind Structure ({blindStructure.filter(l => !l.is_break).length} Levels)
                 </span>
                 <span className="text-xs text-[#22D3EE]">{estimateDuration(blindStructure)}</span>
               </button>
@@ -659,9 +659,9 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
             <div className="p-3 bg-[#0D192E] rounded-lg space-y-2">
               <p className="text-xs font-medium text-[#9FB3C8] uppercase tracking-wider mb-2">Registration Receipts</p>
               {[
-                { label: 'Player Receipt', desc: 'Print copy for the player', value: printPlayerReceipt, setter: setPrintPlayerReceipt },
-                { label: 'Dealer Receipt', desc: 'Print copy for the table dealer', value: printDealerReceipt, setter: setPrintDealerReceipt },
-                { label: 'Cashier Receipt', desc: 'Print copy for the cage', value: printCageReceipt, setter: setPrintCageReceipt },
+                { label: 'Player Receipt', desc: 'Print Copy For The Player', value: printPlayerReceipt, setter: setPrintPlayerReceipt },
+                { label: 'Dealer Receipt', desc: 'Print Copy For The Table Dealer', value: printDealerReceipt, setter: setPrintDealerReceipt },
+                { label: 'Cashier Receipt', desc: 'Print Copy For The Cage', value: printCageReceipt, setter: setPrintCageReceipt },
               ].map((opt) => (
                 <div key={opt.label} className="flex items-center justify-between py-1">
                   <div>
@@ -749,7 +749,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
             <div className="flex items-center justify-between p-3 bg-[#0D192E] rounded-lg">
               <div>
                 <p className="text-sm font-medium text-white">Post To Club Page</p>
-                <p className="text-xs text-[#9FB3C8]">Auto-add To Your Club Page Schedule</p>
+                <p className="text-xs text-[#9FB3C8]">Auto-Add To Your Club Page Schedule</p>
               </div>
               <button
                 type="button"

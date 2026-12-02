@@ -68,7 +68,10 @@ function toDateInputValue(value) {
     if (dateOnly) return dateOnly[1];
     const parsed = new Date(str);
     if (Number.isNaN(parsed.getTime())) return '';
-    return parsed.toISOString().slice(0, 10);
+    const yyyy = parsed.getUTCFullYear();
+    const mm = String(parsed.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(parsed.getUTCDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
 }
 
 function formatDateOfBirth(value) {
