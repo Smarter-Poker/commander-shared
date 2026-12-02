@@ -8,6 +8,20 @@ import { supabase } from '../supabase';
 import { busEmit } from '../../engine/EventBus';
 import { writeVipProof, readVipProof, clearVipProof } from './vipCache';
 
+// A person's Diamond balance is readable only by them and platform staff
+// (decided 2026-09-30): `authenticated` has no SELECT grant on
+// profiles.diamonds for any row, so the owner reads it through the owner path,
+// which only ever returns the caller's own row. Same contract as World Hub's
+// src/lib/ownProfile.js: somebody else's id reads nothing.
+async function readOwnVipAndDiamonds(userId) {
+    if (!userId) return { data: null, error: null };
+    const { data, error } = await supabase.rpc('get_my_full_profile');
+    if (error) return { data: null, error };
+    const row = Array.isArray(data) ? data[0] || null : data || null;
+    if (!row || String(row.id) !== String(userId)) return { data: null, error: null };
+    return { data: { is_vip: row.is_vip, diamonds: row.diamonds }, error: null };
+}
+
 /**
  * Check if user has access to a premium feature
  *
@@ -35,7 +49,7 @@ export async function checkFeatureAccess(userId, featureKey) {
         const session = { access_token: JSON.parse(localStorage.getItem('smarter-poker-auth') || '{}').access_token };
         sessionUserId = session?.user?.id;
         if (!sessionUserId) {
-            console.warn('[FeatureGate] No active Supabase session — waiting for auth...');
+            console.warn('[FeatureGate] No active Supabase session - waiting for auth...');
             // Wait briefly for session to establish (common on page load)
             await new Promise(r => setTimeout(r, 500));
             const retrySession = { access_token: JSON.parse(localStorage.getItem('smarter-poker-auth') || '{}').access_token };
@@ -50,11 +64,7 @@ export async function checkFeatureAccess(userId, featureKey) {
     let fetchError = null;
 
     const fetchProfile = async () => {
-        const { data, error } = await supabase
-            .from('profiles')
-            .select('is_vip, diamonds')
-            .eq('id', userId)
-            .maybeSingle();
+        const { data, error } = await readOwnVipAndDiamonds(userId);
         if (error) {
             console.warn('[FeatureGate] Profile fetch error:', error.message, '| userId:', userId);
             return { data: null, error };
@@ -83,7 +93,7 @@ export async function checkFeatureAccess(userId, featureKey) {
         console.warn('[FeatureGate] CRITICAL: Could not fetch profile for userId:', userId, '| Error:', fetchError?.message);
         // ═══════════════════════════════════════════════════════════════════
         // HARDENED: Server-side fallback via /api/vip/check-status
-        // Uses Supabase service role key (bypasses RLS) — will succeed even
+        // Uses Supabase service role key (bypasses RLS) - will succeed even
         // when client-side auth/session is not ready
         // ═══════════════════════════════════════════════════════════════════
         try {
@@ -100,7 +110,7 @@ export async function checkFeatureAccess(userId, featureKey) {
             if (resp.ok) {
                 const vipData = await resp.json();
                 // The server answered. Its answer is authoritative in BOTH
-                // directions — a "no" here must clear the cache, otherwise a
+                // directions - a "no" here must clear the cache, otherwise a
                 // lapsed VIP keeps their offline fallback alive forever.
                 writeVipProof(userId, vipData.isVip === true);
                 if (vipData.isVip) {
@@ -114,24 +124,24 @@ export async function checkFeatureAccess(userId, featureKey) {
         }
 
         // ═══════════════════════════════════════════════════════════════════
-        // DEGRADED FALLBACK — every server path has now failed.
+        // DEGRADED FALLBACK - every server path has now failed.
         // Only here may the local cache speak, and only for a non-expired
         // entry this same user id verified earlier. `degraded: true` marks the
         // result as unverified so callers can refuse to act on it for anything
         // that spends money or mints diamonds.
         // ═══════════════════════════════════════════════════════════════════
         if (readVipProof(userId)) {
-            console.warn('[FeatureGate] Server unreachable — honouring cached VIP (degraded, unverified) for userId:', userId);
+            console.warn('[FeatureGate] Server unreachable - honouring cached VIP (degraded, unverified) for userId:', userId);
             return { hasAccess: true, isVip: true, expiresAt: null, diamonds: 0, degraded: true };
         }
-        return { hasAccess: false, isVip: false, expiresAt: null, diamonds: 0, error: 'Profile Fetch Failed' };
+        return { hasAccess: false, isVip: false, expiresAt: null, diamonds: 0, error: 'Profile fetch failed' };
     }
 
-    console.debug('[FeatureGate] Profile loaded — diamonds:', profile.diamonds, '| is_vip:', profile.is_vip);
+    console.debug('[FeatureGate] Profile loaded - diamonds:', profile.diamonds, '| is_vip:', profile.is_vip);
 
     // VIP users get unlimited access
     if (profile.is_vip) {
-        // Server-verified answer — safe to record as an offline fallback.
+        // Server-verified answer - safe to record as an offline fallback.
         writeVipProof(userId, true);
         return { hasAccess: true, isVip: true, expiresAt: null, diamonds: profile.diamonds || 0 };
     }
@@ -213,11 +223,7 @@ export async function checkFeatureAccess(userId, featureKey) {
  */
 export async function purchaseFeatureAccess(userId, featureKey, cost, durationHours = 24, description = '') {
     // Get current balance + VIP check
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('diamonds, is_vip')
-        .eq('id', userId)
-        .maybeSingle();
+    const { data: profile } = await readOwnVipAndDiamonds(userId);
 
     // VIP users don't need to purchase
     if (profile?.is_vip) {
@@ -228,7 +234,7 @@ export async function purchaseFeatureAccess(userId, featureKey, cost, durationHo
     if (currentBalance < cost) {
         return {
             success: false,
-            error: 'Insufficient Diamonds',
+            error: 'Insufficient diamonds',
             required: cost,
             balance: currentBalance
         };
@@ -254,19 +260,19 @@ export async function purchaseFeatureAccess(userId, featureKey, cost, durationHo
                 p_user_id: userId,
                 p_amount: -cost,
                 p_type: 'feature_unlock',
-                p_description: description || `${featureKey} - ${durationHours} Hour Access (Fallback)`,
+                p_description: description || `${featureKey} - ${durationHours} Hour Access (fallback)`,
                 p_reference_id: null
             });
             if (directError) {
-                return { success: false, error: 'Failed To Deduct Diamonds' };
+                return { success: false, error: 'Failed to deduct diamonds' };
             }
         } else {
-            return { success: false, error: rpcError.message || 'Failed To Deduct Diamonds' };
+            return { success: false, error: rpcError.message || 'Failed to deduct diamonds' };
         }
     } else if (rpcResult) {
-        // RPC succeeded — use authoritative balance from DB
+        // RPC succeeded - use authoritative balance from DB
         if (rpcResult.success === false) {
-            return { success: false, error: rpcResult.error || 'Insufficient Diamonds', balance: rpcResult.balance };
+            return { success: false, error: rpcResult.error || 'Insufficient diamonds', balance: rpcResult.balance };
         }
         newBalance = rpcResult.balance ?? newBalance;
     }
@@ -294,14 +300,14 @@ export async function purchaseFeatureAccess(userId, featureKey, cost, durationHo
         });
 
     if (accessError) {
-        // Refund on failure — award back the diamonds
+        // Refund on failure - award back the diamonds
         await supabase.rpc('award_diamonds', {
             p_user_id: userId,
             p_amount: cost,
             p_source: 'feature_unlock_refund',
             p_metadata: { feature_key: featureKey, reason: 'access_grant_failed' }
         }).catch(e => console.warn('[App] Handled promise rejection:', e?.message || e));
-        return { success: false, error: 'Failed To Grant Access' };
+        return { success: false, error: 'Failed to grant access' };
     }
 
     // 🚌 BUS EVENT: Notify the EventBus of diamond spend + feature access change
@@ -340,23 +346,19 @@ export const VIP_DIAMOND_COST = 1999;
  * @returns {Promise<{success: boolean, expiresAt?: Date, newBalance?: number, error?: string}>}
  */
 export async function purchaseVipWithDiamonds(userId) {
-    if (!userId) return { success: false, error: 'Not Logged In' };
+    if (!userId) return { success: false, error: 'Not logged in' };
 
     // Check current status + balance
-    const { data: profile } = await supabase
-        .from('profiles')
-        .select('diamonds, is_vip')
-        .eq('id', userId)
-        .maybeSingle();
+    const { data: profile } = await readOwnVipAndDiamonds(userId);
 
-    if (!profile) return { success: false, error: 'Profile Not Found' };
-    if (profile.is_vip) return { success: false, error: 'Already A VIP Member' };
+    if (!profile) return { success: false, error: 'Profile not found' };
+    if (profile.is_vip) return { success: false, error: 'Already a VIP member' };
 
     const currentBalance = profile.diamonds || 0;
     if (currentBalance < VIP_DIAMOND_COST) {
         return {
             success: false,
-            error: 'Insufficient Diamonds',
+            error: 'Insufficient diamonds',
             required: VIP_DIAMOND_COST,
             balance: currentBalance
         };
@@ -382,16 +384,16 @@ export async function purchaseVipWithDiamonds(userId) {
                 p_user_id: userId,
                 p_amount: -VIP_DIAMOND_COST,
                 p_type: 'vip_membership',
-                p_description: 'VIP Membership — 30 Day Diamond Purchase (fallback)',
+                p_description: 'VIP Membership - 30 Day Diamond Purchase (fallback)',
                 p_reference_id: null
             });
-            if (directError) return { success: false, error: 'Failed To Deduct Diamonds' };
+            if (directError) return { success: false, error: 'Failed to deduct diamonds' };
         } else {
-            return { success: false, error: rpcError.message || 'Failed To Deduct Diamonds' };
+            return { success: false, error: rpcError.message || 'Failed to deduct diamonds' };
         }
     } else if (rpcResult) {
         if (rpcResult.success === false) {
-            return { success: false, error: rpcResult.error || 'Insufficient Diamonds', balance: rpcResult.balance };
+            return { success: false, error: rpcResult.error || 'Insufficient diamonds', balance: rpcResult.balance };
         }
         newBalance = rpcResult.balance ?? newBalance;
     }
@@ -402,7 +404,7 @@ export async function purchaseVipWithDiamonds(userId) {
             user_id: userId,
             amount: -VIP_DIAMOND_COST,
             transaction_type: 'vip_membership',
-            description: 'VIP Membership — 30 Day Diamond Purchase',
+            description: 'VIP Membership - 30 Day Diamond Purchase',
             metadata: { type: 'diamond_vip', duration_days: 30 },
             balance_after: newBalance
         });
@@ -435,7 +437,7 @@ export async function purchaseVipWithDiamonds(userId) {
                 p_reference_id: null
             }).catch(e => console.warn('[App] Handled promise rejection:', e?.message || e));
         });
-        return { success: false, error: 'Failed To Activate VIP' };
+        return { success: false, error: 'Failed to activate VIP' };
     }
 
     // Record in vip_subscriptions (non-critical, ignore errors)
@@ -466,7 +468,7 @@ export async function purchaseVipWithDiamonds(userId) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// DAILY UNLOCK ALL — 150 💎 for 24-hour access to ALL pay-as-you-go features
+// DAILY UNLOCK ALL - 150 💎 for 24-hour access to ALL pay-as-you-go features
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const DAILY_UNLOCK_ALL_COST = 150;
@@ -512,6 +514,6 @@ export async function purchaseDailyUnlockAll(userId) {
         'daily_unlock_all',
         DAILY_UNLOCK_ALL_COST,
         24,
-        'Daily All-Access Pass — 24 Hour Unlock'
+        'Daily All-Access Pass - 24 Hour Unlock'
     );
 }
