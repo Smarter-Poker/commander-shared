@@ -48,7 +48,6 @@ const fail = (file, msg) => failures.push(`${file}: ${msg}`);
  * allowlist is that the number cannot GROW while that work is pending.
  */
 const ALLOWED_CJS = new Set([
-  'src/lib/home-games/rpcBridge.js',
   'src/components/commander/shared/CommanderErrorBoundary.jsx',
 ]);
 
