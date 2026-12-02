@@ -170,7 +170,7 @@ export default function SeatPlayerModal({
                           {game.table_name || `Table ${game.table_number}`}
                         </div>
                         <div className={`text-sm ${selectedGame?.id === game.id ? 'text-white/80' : 'text-[#9FB3C8]'}`}>
-                          {game.player_count || 0}/{game.max_players} players
+                          {game.player_count || 0}/{game.max_players} Players
                         </div>
                       </button>
                     ))}
