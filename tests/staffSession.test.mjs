@@ -106,3 +106,49 @@ test('refresh tries the DB-free renew first and falls back to check-subscription
   assert.deepEqual(calls.map((c) => c.url), ['/api/commander/staff-session/renew', '/api/commander/check-subscription']);
   globalThis.fetch = orig;
 });
+
+test('storeCommanderSession preserves non-owner permissions and display_name without clobbering commander_remember', async () => {
+  const m = await load();
+  const nonOwner = m.storeCommanderSession({
+    subscription: { venue_id: 77, billing_name: 'Club Owner LLC', venue: { name: 'Test Room' } },
+    staff_session: {
+      id: 'staff-1',
+      user_id: 'u-floor',
+      venue_id: 77,
+      role: 'floor',
+      display_name: 'Jane Floor',
+      permissions: { manage_waitlist: true, manage_staff: false },
+      session_ts: Date.now(),
+      sig: 'sig-floor',
+    },
+    user: { id: 'u-floor', email: 'jane@club.test' },
+  });
+  assert.equal(nonOwner.display_name, 'Jane Floor');
+  assert.deepEqual(nonOwner.permissions, { manage_waitlist: true, manage_staff: false });
+  assert.equal(localStorage.getItem('commander_remember'), null, 'remember must not be forced on without remember: true');
+
+  // Owner session falls back to OWNER_PERMISSIONS and subscription.billing_name
+  const owner = m.storeCommanderSession({
+    subscription: { venue_id: 77, billing_name: 'Club Owner LLC', venue: { name: 'Test Room' } },
+    staff_session: { user_id: 'u-owner', venue_id: 77, role: 'owner', session_ts: Date.now(), sig: 'sig-owner' },
+    user: { id: 'u-owner', email: 'owner@club.test' },
+    remember: true,
+  });
+  assert.equal(owner.display_name, 'Club Owner LLC');
+  assert.equal(owner.permissions.manage_staff, true);
+  assert.equal(localStorage.getItem('commander_remember'), 'true');
+});
+
+test('background refreshStaffSession never overwrites an unticked commander_remember', async () => {
+  const m = await load(); hub();
+  localStorage.removeItem('commander_remember');
+  localStorage.setItem('commander_staff', JSON.stringify({ user_id: 'u1', venue_id: 77, role: 'owner' }));
+  assert.equal(await m.refreshStaffSession({ force: true }), true);
+  assert.equal(localStorage.getItem('commander_remember'), null);
+
+  // Explicit login sets commander_remember by default, and honours { remember: false }
+  assert.equal(await m.completeCommanderLogin({ id: 'u1', email: 'a@b.c' }, 'tok'), true);
+  assert.equal(localStorage.getItem('commander_remember'), 'true');
+  assert.equal(await m.completeCommanderLogin({ id: 'u1', email: 'a@b.c' }, 'tok', { remember: false }), true);
+  assert.equal(localStorage.getItem('commander_remember'), null);
+});

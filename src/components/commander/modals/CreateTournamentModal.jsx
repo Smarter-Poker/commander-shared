@@ -20,8 +20,27 @@ import {
 } from '../tournaments/tournamentTemplates';
 import { broadcastChange } from '../../../lib/commander/useCommanderSync';
 import { toDateTimeLocalValue } from '../../../lib/commander/businessDate';
+import { commanderFetch } from '../../../lib/commander/commanderFetch';
 
 const ICON_MAP = { Trophy, Zap, Crown, Target, RefreshCw, Rocket, Crosshair };
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function apiData(json) {
+  return isPlainObject(json) && isPlainObject(json.data) ? json.data : {};
+}
+
+function extractError(json, fallback) {
+  if (!isPlainObject(json)) return fallback;
+  if (typeof json.error === 'string' && json.error.trim()) return json.error.trim();
+  if (isPlainObject(json.error) && typeof json.error.message === 'string' && json.error.message.trim()) {
+    return json.error.message.trim();
+  }
+  if (typeof json.message === 'string' && json.message.trim()) return json.message.trim();
+  return fallback;
+}
 
 // Fallback blind structure for "Start from Scratch"
 const SCRATCH_BLINDS = [
@@ -176,60 +195,55 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
         },
       };
 
-      const staffSession = localStorage.getItem('commander_staff');
-      const res = await fetch('/api/commander/tournaments', {
+      const res = await commanderFetch('/api/commander/tournaments', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-staff-session': staffSession || '',
-        },
         body: JSON.stringify(payload),
       });
 
-      if (!res.ok) throw new Error('API failure');
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (data.success) {
-        // Sync to Club Page
-        if (postToClubPage) {
-          try {
-            const syncPayload = {
-                venue_id: venueId,
-                tournament: {
-                  ...(data.data?.tournament || {}),
-                  name: name.trim(),
-                  tournament_type: tournamentType,
-                  buyin_amount: buyinAmount,
-                  buyin_fee: buyinFee,
-                  starting_chips: startingChips,
-                  scheduled_start: new Date(scheduledStart).toISOString(),
-                  guaranteed_pool: guaranteedPool ? parseInt(guaranteedPool) : null,
-                  bounty_amount: (tournamentType === 'bounty' || tournamentType === 'pko') ? bountyAmount : null,
-                },
-              };
-            const r = await fetch('/api/commander/sync-tournament-to-club', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'x-staff-session': staffSession || '',
-              },
-              body: JSON.stringify(syncPayload),
-            });
-            if (!r.ok) console.warn('Club sync failed');
-          } catch (syncErr) {
-            console.warn('Club Page sync skipped:', syncErr);
-          }
-        }
-
-        broadcastChange('tournaments');
-        onSubmit(data.data?.tournament || data.data);
-        resetForm();
-        onClose();
-      } else {
-        setError(data.error?.message || data.error || 'Failed to create tournament');
+      if (!res.ok || !data?.success) {
+        setError(extractError(data, `Failed To Create Tournament (${res.status})`));
+        return;
       }
+
+      const payloadData = apiData(data);
+      const createdTournament = isPlainObject(payloadData.tournament) ? payloadData.tournament : payloadData;
+
+      // Sync to Club Page
+      if (postToClubPage) {
+        try {
+          const syncPayload = {
+            venue_id: venueId,
+            tournament: {
+              ...createdTournament,
+              name: name.trim(),
+              tournament_type: tournamentType,
+              buyin_amount: buyinAmount,
+              buyin_fee: buyinFee,
+              starting_chips: startingChips,
+              scheduled_start: new Date(scheduledStart).toISOString(),
+              guaranteed_pool: guaranteedPool ? parseInt(guaranteedPool) : null,
+              bounty_amount: (tournamentType === 'bounty' || tournamentType === 'pko') ? bountyAmount : null,
+            },
+          };
+          const r = await commanderFetch('/api/commander/sync-tournament-to-club', {
+            method: 'POST',
+            body: JSON.stringify(syncPayload),
+          });
+          if (!r.ok) console.warn('Club sync failed');
+        } catch (syncErr) {
+          console.warn('Club Page sync skipped:', syncErr);
+        }
+      }
+
+      broadcastChange('tournaments');
+      onSubmit(createdTournament);
+      resetForm();
+      onClose();
     } catch (err) {
-      setError('Connection error. Please try again.');
+      console.warn('Create tournament error:', err);
+      setError('Connection Error. Please Try Again.');
     } finally {
       setSubmitting(false);
     }
