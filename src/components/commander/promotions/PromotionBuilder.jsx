@@ -54,7 +54,7 @@ const TEMPLATE_DEFAULTS = {
   happy_hour: { name: 'Happy Hour', description: 'Double Comp Points During Happy Hour! 4 PM - 7 PM Daily.', prize_type: 'points', prize_amount: '50', start_time: '16:00', end_time: '19:00', game_types: ['all'], max_winners: 99 },
   new_player: { name: 'New Player Freeroll', description: 'First-Time Players Receive A Free Tournament Entry Worth $1,000!', prize_type: 'freeroll', prize_amount: '1000', game_types: ['all'], max_winners: 1 },
   referral: { name: 'Bring A Friend Bonus', description: 'Refer a friend and both of you receive a cash bonus when they play their first session!', prize_type: 'cash', prize_amount: '50', game_types: ['all'], max_winners: 99 },
-  loyalty: { name: 'Loyalty Double Points', description: 'Earn Double Comp Points All Weekend Long — Friday Through Sunday.', prize_type: 'points', prize_amount: '', prize_description: '2x points', is_recurring: true, recurring_days: [5, 6, 0], game_types: ['all'], max_winners: 99 },
+  loyalty: { name: 'Loyalty Double Points', description: 'Earn Double Comp Points All Weekend Long - Friday Through Sunday.', prize_type: 'points', prize_amount: '', prize_description: '2x points', is_recurring: true, recurring_days: [5, 6, 0], game_types: ['all'], max_winners: 99 },
   drawing: { name: 'Prize Drawing', description: 'Earn 1 Raffle Ticket Every Hour Of Play. Drawing Held At Closing!', prize_type: 'cash', prize_amount: '500', game_types: ['all'], max_winners: 1 },
   custom: { name: '', description: '', prize_type: 'cash', prize_amount: '', game_types: ['all'], max_winners: 1 }
 };

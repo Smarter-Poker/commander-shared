@@ -91,7 +91,7 @@ export default function EliminatePlayerModal({
             <div>
               <h2 className="text-lg font-semibold text-white">Eliminate Player</h2>
               <p className="text-sm text-[#9FB3C8]">
-                {activeEntries.length} players remaining
+                {activeEntries.length} Players Remaining
               </p>
             </div>
           </div>
