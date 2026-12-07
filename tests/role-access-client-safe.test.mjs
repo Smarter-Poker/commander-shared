@@ -45,3 +45,14 @@ test('floor roles reach the screens their lists link to', async () => {
     assert.equal(canRoleAccessRoute(role, '/commander/table/abc'), false);
   }
 });
+
+test('unlocking a sensitive section unlocks its sub-pages', async () => {
+  const { sensitiveRootFor } = await import('../src/lib/commander/roleAccess.js');
+  assert.equal(sensitiveRootFor('/commander/reports/revenue?range=today'), '/commander/reports');
+  assert.equal(sensitiveRootFor('/commander/reports'), '/commander/reports');
+  assert.equal(sensitiveRootFor('/commander/reportsx'), null);
+  assert.equal(sensitiveRootFor('/commander/cashier'), null);
+  const layout = read('src/components/commander/shared/CommanderLayout.jsx');
+  assert.match(layout, /sessionStorage\.getItem\(`pin_unlock_\$\{sensitiveRoot\}`\)/);
+  assert.match(layout, /sessionStorage\.setItem\(`pin_unlock_\$\{unlockedRoot\}`, 'true'\)/);
+});
