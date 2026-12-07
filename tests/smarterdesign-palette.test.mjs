@@ -19,5 +19,7 @@ test('the palette migration has nothing left to change in src', () => {
 test('CommanderLayout renders the page image header slot above the page content', () => {
   const layout = fs.readFileSync(new URL('src/components/commander/shared/CommanderLayout.jsx', root), 'utf8');
   assert.match(layout, /import PageHeaderSlot from '\.\/PageHeaderSlot'/);
-  assert.match(layout, /<PageHeaderSlot title=\{title\} \/>\s*\{children\}/);
+  // Between the slot and the page: only the manager-override bar; the plan-lock
+  // card replaces the page (QA wave 2, 2026-12-07).
+  assert.match(layout, /<PageHeaderSlot title=\{title\} \/>\s*\{override && \([\s\S]*?\)\}\s*\{planLocked \? \([\s\S]*?\) : children\}/);
 });
