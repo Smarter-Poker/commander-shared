@@ -30,3 +30,18 @@ test('canRoleAccessRoute still answers as before', async () => {
   assert.equal(canRoleAccessRoute('owner', '/commander/cashier'), true);
   assert.equal(typeof isSensitiveRoute('/commander/settings'), 'boolean');
 });
+
+test('floor roles reach the screens their lists link to', async () => {
+  const { canRoleAccessRoute } = await import('../src/lib/commander/roleAccess.js');
+  for (const role of ['floor', 'dualrate']) {
+    assert.equal(canRoleAccessRoute(role, '/commander/td/abc/clock'), true);
+    assert.equal(canRoleAccessRoute(role, '/commander/td/abc'), true);
+    assert.equal(canRoleAccessRoute(role, '/commander/table/abc'), true);
+    assert.equal(canRoleAccessRoute(role, '/commander/reports'), false);
+    assert.equal(canRoleAccessRoute(role, '/commander/staff'), false);
+  }
+  for (const role of ['dealer', 'cashier', 'brush', 'security']) {
+    assert.equal(canRoleAccessRoute(role, '/commander/td/abc'), false);
+    assert.equal(canRoleAccessRoute(role, '/commander/table/abc'), false);
+  }
+});
