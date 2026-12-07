@@ -4,8 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addDaysToKey, businessDateKey, businessDayRange, diffDaysKeys, endOfMonthKey,
-  endOfYearKey, formatDateKey, isDateKey, parseDateKey, startOfWeekKey,
+  addDaysToKey, businessDateKey, businessDayRange, businessDayStartISO, diffDaysKeys, endOfMonthKey,
+  endOfYearKey, formatDateKey, isDateKey, normalizeRolloverHour, parseDateKey, startOfWeekKey,
   toDateTimeLocalValue, venueTimeZone, yearOfKey, zonedTimeToDate,
 } from '../src/lib/commander/businessDate.js';
 
@@ -54,4 +54,21 @@ test('date keys step, compare and print without zone drift', () => {
   assert.equal(noon.getFullYear(), 2026);
   assert.equal(noon.getDate(), 1);
   assert.equal(toDateTimeLocalValue(new Date(2026, 10, 28, 19, 5)), '2026-11-28T19:05');
+});
+
+test('rolloverHour shifts early-morning instants to the prior business day', () => {
+  assert.equal(normalizeRolloverHour(4), 4);
+  assert.equal(normalizeRolloverHour(-1), 0);
+  assert.equal(normalizeRolloverHour(24), 0);
+  assert.equal(normalizeRolloverHour(null), 0);
+  // 2:30 AM CST on Nov 28 = 08:30Z -> still Nov 27 when rolloverHour is 4, Nov 28 at 0
+  const twoThirtyAm = new Date('2026-11-28T08:30:00Z');
+  assert.equal(businessDateKey(twoThirtyAm, 'America/Chicago', 0), '2026-11-28');
+  assert.equal(businessDateKey(twoThirtyAm, 'America/Chicago', 4), '2026-11-27');
+  // 4:00 AM CST on Nov 28 = 10:00Z -> rolls over to Nov 28
+  const fourAm = new Date('2026-11-28T10:00:00Z');
+  assert.equal(businessDateKey(fourAm, 'America/Chicago', 4), '2026-11-28');
+  assert.deepEqual(businessDayRange('2026-11-27', 'America/Chicago', 4),
+    { start: '2026-11-27T10:00:00.000Z', end: '2026-11-28T10:00:00.000Z' });
+  assert.equal(businessDayStartISO(twoThirtyAm, 'America/Chicago', 4), '2026-11-27T10:00:00.000Z');
 });
