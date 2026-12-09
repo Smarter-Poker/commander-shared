@@ -28,6 +28,15 @@ Read [AGENTS.md](AGENTS.md) and [PUBLISHING.md](PUBLISHING.md). Use an owned bra
 
 `publishConfig` still names GitHub Packages. That configuration is not the active automatic consumer-update route or authorization to publish a package. Only use a registry release when the task explicitly requires it and the consumer contract has been verified. Use configured authenticated tools; never paste token examples, credential values or `.env` contents into instructions.
 
+## Optional Commander header
+
+`CommanderLayout` accepts `renderGlobalHeader({ profileAvatar, onOpenMenu })`.
+A consumer can supply its own header while using the layout's current profile
+portrait and existing menu. Call `onOpenMenu` from the consumer's menu button.
+Without a renderer, the layout keeps its existing header, controls and styling.
+The renderer replaces only the global header; session handling, access gates,
+notices and page content remain owned by `CommanderLayout`.
+
 ## Agent execution tooling
 
 `src/lib/agentExecution.mjs` is the shared, Node-only owner for explicit input fingerprints, evidence checks, operation transitions, failure disposition and cost metrics. Import this subpath only from agent/CI tooling, never browser code. Existing approved publishers remain the sole release executors. Consumer-specific check selection belongs in each repository adapter; the shared module does not invent a universal accounting gate. Unknown provider acknowledgements require durable readback before retry.
