@@ -16,7 +16,7 @@ import Head from 'next/head';
 import { X, Users, Clock, Layout, Map, Bell, Trophy,
   Monitor, DollarSign, Gift, Calendar, Tv, Activity, BarChart3,
   AlertTriangle, PlusCircle, Lock, Upload, QrCode, Settings, LogOut, Globe, Crown, FileText, Shield, AlertCircle, Timer
-, ChevronDown, LayoutGrid, Printer } from 'lucide-react';
+, Printer } from 'lucide-react';
 import CommanderErrorBoundary from './CommanderErrorBoundary';
 import PageHeaderSlot from './PageHeaderSlot';
 import FloorCallAlert from './FloorCallAlert';
@@ -1343,7 +1343,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
                     aria-expanded={showAccountSwitcher}
                     onClick={() => setShowAccountSwitcher((open) => !open)}
                   >
-                    <LayoutGrid size={18} /> Change Accounts <ChevronDown size={14} />
+                    <Users size={18} /> Change Accounts
                   </button>
                   {showAccountSwitcher && (accountsError || !commanderAccounts || !commanderAccounts.length) && (
                     <div className="cmd-menu-item" role="status">
