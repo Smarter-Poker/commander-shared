@@ -249,7 +249,7 @@ export async function mintStaffSession(accessToken, { user, preferredVenueId, re
 
   if (requirePreferredVenue && (String(data.subscription.venue_id) !== String(preferredVenueId)
     || String(data.staff_session?.venue_id) !== String(preferredVenueId))) {
-    return { ok: false, status: 403, error: 'This club is no longer available to your account.' };
+    return { ok: false, status: 403, error: 'This Club Is No Longer Available To Your Account.' };
   }
 
   const staff = storeCommanderSession({

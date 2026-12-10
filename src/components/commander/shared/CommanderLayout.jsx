@@ -16,7 +16,7 @@ import Head from 'next/head';
 import { X, Users, Clock, Layout, Map, Bell, Trophy,
   Monitor, DollarSign, Gift, Calendar, Tv, Activity, BarChart3,
   AlertTriangle, PlusCircle, Lock, Upload, QrCode, Settings, LogOut, Globe, Crown, FileText, Shield, AlertCircle, Timer
-, ChevronDown, LayoutGrid, Printer } from 'lucide-react';
+, Printer } from 'lucide-react';
 import CommanderErrorBoundary from './CommanderErrorBoundary';
 import PageHeaderSlot from './PageHeaderSlot';
 import FloorCallAlert from './FloorCallAlert';
@@ -133,7 +133,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     async function fetchAccounts() {
       try {
         const res = await commanderFetch('/api/commander/my-commander-accounts');
-        if (!res.ok) throw new Error('Could not load accounts. Close and reopen Change Accounts to retry.');
+        if (!res.ok) throw new Error('Could Not Load Accounts. Close And Reopen Change Accounts To Retry.');
         const { clubs, staff_venues } = await res.json();
         const accounts = [...clubs, ...staff_venues].map(account => ({
           venue_id: account.venue_id,
@@ -142,7 +142,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         }));
         if (active) setCommanderAccounts(accounts);
       } catch {
-        if (active) setAccountsError('Could not load accounts. Close and reopen Change Accounts to retry.');
+        if (active) setAccountsError('Could Not Load Accounts. Close And Reopen Change Accounts To Retry.');
       }
     }
     fetchAccounts();
@@ -199,7 +199,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       window.location.href = '/commander/dashboard';
     } catch (err) {
       console.warn('[Commander] account switch failed:', err);
-      setSwitchNotice('Could not change accounts. Please try again.');
+      setSwitchNotice('Could Not Change Accounts. Please Try Again.');
       setSwitchingAccount(false);
     }
   };
@@ -1343,11 +1343,11 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
                     aria-expanded={showAccountSwitcher}
                     onClick={() => setShowAccountSwitcher((open) => !open)}
                   >
-                    <LayoutGrid size={18} /> Change Accounts <ChevronDown size={14} />
+                    <Users size={18} /> Change Accounts
                   </button>
                   {showAccountSwitcher && (accountsError || !commanderAccounts || !commanderAccounts.length) && (
                     <div className="cmd-menu-item" role="status">
-                      {accountsError || (commanderAccounts ? 'No club accounts available.' : 'Loading accounts…')}
+                      {accountsError || (commanderAccounts ? 'No Club Accounts Available.' : 'Loading Accounts…')}
                     </div>
                   )}
                   {showAccountSwitcher && commanderAccounts?.map((account) => (
@@ -1355,7 +1355,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
                       type="button"
                       className="cmd-menu-item"
                       key={account.venue_id}
-                      disabled={switchingAccount || String(account.venue_id) === String(staff.venue_id)}
+                      disabled={switchingAccount || (String(account.venue_id) === String(staff.venue_id) && account.venue_name === staff.venue_name)}
                       onClick={() => switchAccount(account)}
                     >
                       {account.venue_name}{String(account.venue_id) === String(staff.venue_id) ? ' (current)' : ''}
