@@ -133,7 +133,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     async function fetchAccounts() {
       try {
         const res = await commanderFetch('/api/commander/my-commander-accounts');
-        if (!res.ok) throw new Error('Could not load accounts. Close and reopen Change Accounts to retry.');
+        if (!res.ok) throw new Error('Could Not Load Accounts. Close And Reopen Change Accounts To Retry.');
         const { clubs, staff_venues } = await res.json();
         const accounts = [...clubs, ...staff_venues].map(account => ({
           venue_id: account.venue_id,
@@ -142,7 +142,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         }));
         if (active) setCommanderAccounts(accounts);
       } catch {
-        if (active) setAccountsError('Could not load accounts. Close and reopen Change Accounts to retry.');
+        if (active) setAccountsError('Could Not Load Accounts. Close And Reopen Change Accounts To Retry.');
       }
     }
     fetchAccounts();
@@ -199,7 +199,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       window.location.href = '/commander/dashboard';
     } catch (err) {
       console.warn('[Commander] account switch failed:', err);
-      setSwitchNotice('Could not change accounts. Please try again.');
+      setSwitchNotice('Could Not Change Accounts. Please Try Again.');
       setSwitchingAccount(false);
     }
   };
@@ -1347,7 +1347,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
                   </button>
                   {showAccountSwitcher && (accountsError || !commanderAccounts || !commanderAccounts.length) && (
                     <div className="cmd-menu-item" role="status">
-                      {accountsError || (commanderAccounts ? 'No club accounts available.' : 'Loading accounts…')}
+                      {accountsError || (commanderAccounts ? 'No Club Accounts Available.' : 'Loading Accounts…')}
                     </div>
                   )}
                   {showAccountSwitcher && commanderAccounts?.map((account) => (
