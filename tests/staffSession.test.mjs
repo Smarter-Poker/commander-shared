@@ -152,3 +152,14 @@ test('background refreshStaffSession never overwrites an unticked commander_reme
   assert.equal(await m.completeCommanderLogin({ id: 'u1', email: 'a@b.c' }, 'tok', { remember: false }), true);
   assert.equal(localStorage.getItem('commander_remember'), null);
 });
+
+test('an explicit account switch only stores the selected venue', async () => {
+  const m = await load();
+  localStorage.setItem('commander_active_venue_id', '12');
+  const attempt = (id) => m.mintStaffSession('tok', { preferredVenueId: id, requirePreferredVenue: true });
+  assert.equal((await attempt(99)).ok, false);
+  assert.equal(localStorage.getItem('commander_active_venue_id'), '12');
+  assert.equal(m.readStaffSession(), null);
+  assert.equal((await attempt(77)).ok, true);
+  assert.equal(m.readStaffSession().venue_id, 77);
+});

@@ -110,7 +110,8 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       return next;
     });
   };
-  const [commanderAccounts, setCommanderAccounts] = useState([]);
+  const [commanderAccounts, setCommanderAccounts] = useState(null);
+  const [accountsError, setAccountsError] = useState('');
   const [showAccountSwitcher, setShowAccountSwitcher] = useState(false);
 
 
@@ -125,62 +126,28 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
   // zone and threw "Cannot access 'staff' before initialization" on every
   // Commander page (2026-08-20 fix).
   useEffect(() => {
-    if (!staff?.user_id) return;
-    const fetchAccounts = async () => {
+    if (!showAccountSwitcher || !menuOpen || !staff?.user_id) return;
+    let active = true;
+    setCommanderAccounts(null);
+    setAccountsError('');
+    async function fetchAccounts() {
       try {
-        const CACHE_KEY = 'commander_accounts_v2_cache';
-        const cached = sessionStorage.getItem(CACHE_KEY);
-        if (cached) {
-          try {
-            const parsed = JSON.parse(cached);
-            if (Array.isArray(parsed)) {
-              setCommanderAccounts(parsed);
-              return;
-            }
-          } catch (e) { /* ignore */ }
-        }
-        
-        // 2026-09-03: commanderFetch adds the Bearer token (this route needs it)
-        // and self-heals the staff session on 401.
-        const res = await commanderFetch('/api/my-commander-accounts');
-        if (res.ok) {
-          const json = await res.json();
-          // The API returns { clubs, staff_venues, home_groups } directly on the root of the response, NOT inside json.data.accounts
-          const combined = [];
-          
-          if (json.clubs) {
-            json.clubs.forEach(club => {
-              combined.push({
-                venue_id: club.venue_id,
-                venue_name: club.venue?.name || 'My Venue',
-                role: 'owner',
-                sub_tier: club.tier,
-                club_logo: club.logo_url
-              });
-            });
-          }
-          
-          if (json.staff_venues) {
-            json.staff_venues.forEach(sv => {
-              combined.push({
-                venue_id: sv.venue_id,
-                venue_name: sv.venue?.name || 'Venue',
-                role: sv.role || 'staff',
-                sub_tier: sv.tier,
-                club_logo: sv.logo_url
-              });
-            });
-          }
-          
-          setCommanderAccounts(combined);
-          sessionStorage.setItem(CACHE_KEY, JSON.stringify(combined));
-        }
-      } catch (err) {
-        console.warn('Failed to fetch commander accounts', err);
+        const res = await commanderFetch('/api/commander/my-commander-accounts');
+        if (!res.ok) throw new Error('Could not load accounts. Close and reopen Change Accounts to retry.');
+        const { clubs, staff_venues } = await res.json();
+        const accounts = [...clubs, ...staff_venues].map(account => ({
+          venue_id: account.venue_id,
+          venue_name: account.venue?.name || 'Venue',
+          club_logo: account.logo_url,
+        }));
+        if (active) setCommanderAccounts(accounts);
+      } catch {
+        if (active) setAccountsError('Could not load accounts. Close and reopen Change Accounts to retry.');
       }
-    };
+    }
     fetchAccounts();
-  }, [staff?.user_id]);
+    return () => { active = false; };
+  }, [staff?.user_id, menuOpen, showAccountSwitcher]);
 
   const [switchingAccount, setSwitchingAccount] = useState(false);
   // Inline notice for a refused club switch. Was a window.alert(): a modal the
@@ -200,7 +167,6 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     setSwitchingAccount(true);
     setSwitchNotice('');
     try {
-      try { localStorage.setItem('commander_active_venue_id', String(account.venue_id)); } catch (_) { /* ignore */ }
 
       // Refreshed on demand - the cached token may be an hour stale.
       const token = await currentAccessToken();
@@ -208,6 +174,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       const result = await mintStaffSession(token, {
         user: current.user_id ? { id: current.user_id, email: current.email } : undefined,
         preferredVenueId: account.venue_id,
+        requirePreferredVenue: true,
       });
 
       if (!result.ok) {
@@ -232,6 +199,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       window.location.href = '/commander/dashboard';
     } catch (err) {
       console.warn('[Commander] account switch failed:', err);
+      setSwitchNotice('Could not change accounts. Please try again.');
       setSwitchingAccount(false);
     }
   };
@@ -1367,23 +1335,30 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               <div className="cmd-menu-tier-badge">
                 {currentTierLabel} Plan
               </div>
-              {Array.isArray(commanderAccounts) && commanderAccounts.length > 1 && (
+              {staff?.user_id && (
                 <>
                   <button
                     type="button"
                     className="cmd-menu-item"
+                    aria-expanded={showAccountSwitcher}
                     onClick={() => setShowAccountSwitcher((open) => !open)}
                   >
-                    <LayoutGrid size={18} /> Switch Account <ChevronDown size={14} />
+                    <LayoutGrid size={18} /> Change Accounts <ChevronDown size={14} />
                   </button>
-                  {showAccountSwitcher && commanderAccounts.map((account) => (
+                  {showAccountSwitcher && (accountsError || !commanderAccounts || !commanderAccounts.length) && (
+                    <div className="cmd-menu-item" role="status">
+                      {accountsError || (commanderAccounts ? 'No club accounts available.' : 'Loading accounts…')}
+                    </div>
+                  )}
+                  {showAccountSwitcher && commanderAccounts?.map((account) => (
                     <button
                       type="button"
                       className="cmd-menu-item"
                       key={account.venue_id}
+                      disabled={switchingAccount || String(account.venue_id) === String(staff.venue_id)}
                       onClick={() => switchAccount(account)}
                     >
-                      {account.venue_name}
+                      {account.venue_name}{String(account.venue_id) === String(staff.venue_id) ? ' (current)' : ''}
                     </button>
                   ))}
                   <div className="cmd-menu-divider" />
