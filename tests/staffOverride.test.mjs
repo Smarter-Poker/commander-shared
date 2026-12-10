@@ -24,3 +24,14 @@ test('override speaks for its page family only, and only until it expires', asyn
   assert.equal(JSON.parse(auth.getStaffSession()).role, 'floor');
   delete globalThis.window;
 });
+
+test('switching venue retires a manager override on the same sensitive page', async () => {
+  install('/commander/staff');
+  const o = await import('../src/lib/commander/staffOverride.js');
+  localStorage.setItem('commander_staff', JSON.stringify({ venue_id: 10 }));
+  o.saveStaffOverride({ venue_id: 10, role: 'manager' }, '/commander/staff');
+  assert.equal(o.readStaffOverride().session.venue_id, 10);
+  localStorage.setItem('commander_staff', JSON.stringify({ venue_id: 20 }));
+  assert.equal(o.readStaffOverride(), null);
+  assert.equal(window.sessionStorage.getItem(o.STAFF_OVERRIDE_KEY), null);
+});

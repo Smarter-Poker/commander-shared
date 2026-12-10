@@ -163,3 +163,32 @@ test('an explicit account switch only stores the selected venue', async () => {
   assert.equal((await attempt(77)).ok, true);
   assert.equal(m.readStaffSession().venue_id, 77);
 });
+
+test('a delayed silent refresh cannot overwrite a later club switch', async () => {
+  const m = await load(); hub();
+  const initial = { venue_id: 77, user_id: 'u1', role: 'owner', sig: 'initial', session_ts: Date.now() };
+  for (const slowRoute of ['renew', 'check-subscription']) {
+    localStorage.setItem('commander_staff', JSON.stringify(initial));
+    let release, started;
+    const pending = new Promise(resolve => { started = resolve; });
+    globalThis.fetch = async url => {
+      if (!url.endsWith(slowRoute)) return { ok: false };
+      started();
+      await new Promise(resolve => { release = resolve; });
+      return { ok: true, json: async () => ({ subscription: { venue_id: 77 }, staff_session: initial }) };
+    };
+    const refresh = m.refreshStaffSession({ force: true });
+    await pending;
+    localStorage.setItem('commander_staff', JSON.stringify({ ...initial, venue_id: 88, sig: 'switched' }));
+    release();
+    assert.equal(await refresh, false);
+    assert.equal(m.readStaffSession().venue_id, 88);
+  }
+});
+
+test('silent refresh refuses a fallback account after access to the current club ends', async () => {
+  const m = await load(); hub();
+  localStorage.setItem('commander_staff', JSON.stringify({ user_id: 'u1', venue_id: 99 }));
+  assert.equal(await m.refreshStaffSession({ force: true }), false);
+  assert.equal(m.readStaffSession().venue_id, 99);
+});
