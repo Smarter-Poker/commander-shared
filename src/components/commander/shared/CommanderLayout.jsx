@@ -1355,7 +1355,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
                       type="button"
                       className="cmd-menu-item"
                       key={account.venue_id}
-                      disabled={switchingAccount || String(account.venue_id) === String(staff.venue_id)}
+                      disabled={switchingAccount || (String(account.venue_id) === String(staff.venue_id) && account.venue_name === staff.venue_name)}
                       onClick={() => switchAccount(account)}
                     >
                       {account.venue_name}{String(account.venue_id) === String(staff.venue_id) ? ' (current)' : ''}
