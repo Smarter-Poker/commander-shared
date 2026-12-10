@@ -86,6 +86,10 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
   // ── Cross-tab EventBus bridge ──
   useBusBridge();
   const router = useRouter();
+  const returnFromGate = () => {
+    if (window.history.length > 1) router.back();
+    else router.replace('/commander/dashboard');
+  };
   const [menuOpen, setMenuOpen] = useState(false);
   const [essentialsOnly, setEssentialsOnly] = useState(false);
   useEffect(() => {
@@ -802,9 +806,9 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
 
         /* ── PIN GATE MODAL ── */
         .cmd-pin-gate-overlay {
-          position: fixed;
-          inset: 0;
-          z-index: 9999;
+          position: relative;
+          min-height: 70vh;
+          padding: 16px;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -1422,9 +1426,9 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               <ClubButton
                 className="cmd-pin-gate-back"
                 variant="secondary"
-                onClick={() => router.push('/commander/dashboard')}
+                onClick={returnFromGate}
               >
-                ← Back To Dashboard
+                ← Back
               </ClubButton>
             </div>
           </div>
@@ -1461,7 +1465,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
                     </p>
                     <div className="cmd-plan-lock__actions">
                       <button type="button" className="sd-button sd-primary" onClick={() => router.push('/commander/settings#plan-billing')}>Plan &amp; Billing</button>
-                      <button type="button" className="sd-button" onClick={() => router.push('/commander/dashboard')}>Back To Dashboard</button>
+                      <button type="button" className="sd-button" onClick={returnFromGate}>Back</button>
                     </div>
                   </div>
                 </div>
