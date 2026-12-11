@@ -9,7 +9,7 @@ export default function UpgradePlanDialog({ upgrade, onClose, onUpgrade }) {
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    const opener = document.activeElement;
+    const opener = upgrade.opener?.isConnected ? upgrade.opener : document.activeElement;
     const previousOverflow = document.body.style.overflow;
     if (!dialog.open) dialog.showModal();
     dismissButtonRef.current?.focus({ preventScroll: true });
