@@ -1370,7 +1370,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <button onClick={() => { dismissClubPagePopup(); window.location.href = '/hub/social-media?createPage=true'; }} style={{
                   padding: '12px 24px', borderRadius: 10, border: 'none',
-                  background: 'linear-gradient(135deg, #2D53D3, #166FE5)', color: '#fff',
+                  background: 'linear-gradient(135deg, #2D53D3, #2D53D3)', color: '#fff',
                   fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'Inter, sans-serif',
                   boxShadow: '0 4px 16px rgba(45, 83, 211,0.4)'
                 }}>Create Club Page</button>

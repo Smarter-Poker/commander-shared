@@ -23,7 +23,7 @@ test('legibleText turns the Add Table blue into light text and keeps every other
 });
 
 test('the shared Commander components use no baby blue', () => {
-  const BANNED = /#(?:22D3EE|5AA9FF|86DAFF|1981EC|38BDF8|60A5FA|93C5FD|7DD3FC|00D4FF|06B6D4|3B82F6)(?![0-9A-F])|rgba?\(\s*(?:34,\s*211,\s*238|90,\s*169,\s*255|134,\s*218,\s*255|25,\s*129,\s*236)\b/i;
+  const BANNED = /#(?:22D3EE|5AA9FF|86DAFF|1981EC|38BDF8|60A5FA|93C5FD|7DD3FC|00D4FF|06B6D4|3B82F6|3A8FC0)(?![0-9A-F])|rgba?\(\s*(?:34,\s*211,\s*238|90,\s*169,\s*255|134,\s*218,\s*255|25,\s*129,\s*236)\b/i;
   const offenders = [];
   const walk = (d) => {
     for (const e of readdirSync(d)) {

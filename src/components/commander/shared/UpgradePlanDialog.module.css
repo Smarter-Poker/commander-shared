@@ -45,6 +45,6 @@
   cursor: pointer;
   touch-action: manipulation;
 }
-.action:global(.sd-primary) { background: var(--sd-cobalt, linear-gradient(178deg, #2d53d3, #2d53d3 7%, #0267f0 27%, #003cae 53%, #012063 82%, #2d53d3)); }
+.action:global(.sd-primary) { background: var(--sd-cobalt, linear-gradient(178deg, #2d53d3, #2d53d3 7%, #2d53d3 27%, #003cae 53%, #012063 82%, #2d53d3)); }
 .action:focus-visible { outline: 2px solid #2d53d3; outline-offset: 2px; }
 .action:active { filter: brightness(.89); }
