@@ -32,7 +32,9 @@ test('the modal owns focus, Escape, backdrop dismissal and restores the working 
   assert.match(dialog, /onKeyDown=\{containTab\}/);
   assert.match(dialog, /event\.shiftKey && document\.activeElement === first/);
   assert.match(dialog, /!event\.shiftKey && document\.activeElement === last/);
-  assert.match(dialog, /onClick=\{onClose\} autoFocus/);
+  assert.match(dialog, /<button ref=\{dismissButtonRef\}[^>]*onClick=\{onClose\}>\s*Maybe Later/);
+  assert.match(dialog, /const opener = document\.activeElement;[\s\S]*dialog\.showModal\(\);\s*dismissButtonRef\.current\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.doesNotMatch(dialog, /autoFocus/);
 });
 
 test('the dialog and both controls share workspace material and fit a short phone viewport', () => {

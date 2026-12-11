@@ -5,12 +5,14 @@ import styles from './UpgradePlanDialog.module.css';
 /** The menu's plan gate uses the same satin surfaces as the staff workspace. */
 export default function UpgradePlanDialog({ upgrade, onClose, onUpgrade }) {
   const dialogRef = useRef(null);
+  const dismissButtonRef = useRef(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     const opener = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     if (!dialog.open) dialog.showModal();
+    dismissButtonRef.current?.focus({ preventScroll: true });
     document.body.style.overflow = 'hidden';
     return () => {
       if (dialog.open) dialog.close();
@@ -57,7 +59,7 @@ export default function UpgradePlanDialog({ upgrade, onClose, onUpgrade }) {
           <button type="button" className={`sd-button sd-primary ${styles.action}`} onClick={onUpgrade}>
             Upgrade Plan
           </button>
-          <button type="button" className={`sd-button ${styles.action}`} onClick={onClose} autoFocus>
+          <button ref={dismissButtonRef} type="button" className={`sd-button ${styles.action}`} onClick={onClose}>
             Maybe Later
           </button>
         </div>
