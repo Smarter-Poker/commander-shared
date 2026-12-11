@@ -3,7 +3,7 @@ import test from 'node:test';
 import { installFormExitGuard } from '../src/hooks/formExitGuard.mjs';
 
 test('dirty form blocks a route, restores a cancelled back traversal, and cleans up listeners', () => {
-    const location = { href: '/members' };
+    const location = { href: 'https://example.test/members' };
     const navigation = { currentEntry: { index: 2 } };
     const listeners = new Map();
     const steps = [];
@@ -18,18 +18,18 @@ test('dirty form blocks a route, restores a cancelled back traversal, and cleans
     };
     let allowed = false;
     const remove = installFormExitGuard(win, events, () => allowed);
-    const route = listeners.get('routeChangeStart');
-    assert.throws(() => route('/other', {}), { cancelled: true });
+    const route = listeners.get('beforeHistoryChange');
+    assert.throws(() => route('https://example.test/other', {}), { cancelled: true });
     assert.deepEqual(steps, []);
-    location.href = '/other';
+    location.href = 'https://example.test/other';
     navigation.currentEntry.index = 1;
-    assert.throws(() => route('/other', {}), { cancelled: true });
+    assert.throws(() => route('https://example.test/other', {}), { cancelled: true });
     assert.deepEqual(steps, [1]);
-    location.href = '/members';
+    location.href = 'https://example.test/members';
     navigation.currentEntry.index = 2;
-    route('/members', {});
+    route('https://example.test/members', {});
     allowed = true;
-    route('/other', {});
+    route('https://example.test/other', {});
     remove();
     assert.equal(listeners.size, 0);
 });
