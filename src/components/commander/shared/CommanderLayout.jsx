@@ -10,7 +10,7 @@
  *   children    - page content
  *   renderGlobalHeader - optional renderer receiving { profileAvatar, onOpenMenu }
  */
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import { X, Users, Clock, Layout, Map, Bell, Trophy,
@@ -19,7 +19,6 @@ import { X, Users, Clock, Layout, Map, Bell, Trophy,
 , Printer } from 'lucide-react';
 import CommanderErrorBoundary from './CommanderErrorBoundary';
 import PageHeaderSlot from './PageHeaderSlot';
-import UpgradePlanDialog from './UpgradePlanDialog';
 import FloorCallAlert from './FloorCallAlert';
 import { canAccessRoute, getTierConfig, getMinimumTier, hasFeature, NAV_ROUTE_FEATURES } from '../../../lib/commander/tierConfig';
 import { saveStaffOverride, readStaffOverride, clearStaffOverride } from '../../../lib/commander/staffOverride';
@@ -36,6 +35,27 @@ import { refreshStaffSession, isStaffSessionHealthy } from '../../../lib/command
 import { ClubButtonsSurface, ClubButton, ClubIconButton, ClubNavItem } from '../../club-buttons/ClubButtons';
 
 const AccountSwitcher = dynamic(() => import('./AccountSwitcher'));
+
+// Create the lazy type per opening so the existing error boundary's Retry
+// remounts it with a fresh import after a failed chunk request.
+function UpgradePlanDialog(props) {
+  const [Dialog] = useState(() => lazy(() => import('./UpgradePlanDialog')));
+  const cancelLoading = () => {
+    props.onClose();
+    const opener = props.upgrade.opener;
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+  };
+  return (
+    <Suspense fallback={
+      <div className="sd-panel cmd-upgrade-loading" role="status">
+        <span>Loading Upgrade Options...</span>
+        <button type="button" className="sd-button" onClick={cancelLoading}>Cancel</button>
+      </div>
+    }>
+      <Dialog {...props} />
+    </Suspense>
+  );
+}
 
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/commander/dashboard', essential: true, icon: Layout },
@@ -518,6 +538,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       const upgradeTo = getMinimumTier(NAV_ROUTE_FEATURES[item.href]);
       const upgradeConfig = upgradeTo ? getTierConfig(upgradeTo) : null;
       setShowUpgradeModal({
+        opener: document.activeElement,
         label: item.label,
         upgradeTierName: upgradeConfig?.name || 'a higher tier',
         upgradePrice: upgradeConfig?.price || '',
@@ -539,6 +560,16 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
 
       <style dangerouslySetInnerHTML={{ __html: `
         /* Fonts self-hosted via next/font CSS vars: --font-orbitron, --font-inter */
+
+        .cmd-upgrade-loading {
+          position: fixed; right: 16px; bottom: 16px; z-index: 10001;
+          display: flex; align-items: center; gap: 12px; padding: 12px;
+          max-width: calc(100vw - 32px); border-radius: 12px;
+          background: var(--sd-navy, #102238); color: var(--sd-text, #f2f7ff);
+          border: 1px solid var(--sd-line, #445e77);
+          box-shadow: var(--sd-panel-depth, 0 4px 12px #0009);
+        }
+        .cmd-upgrade-loading button { min-height: 44px; padding: 8px 14px; }
 
         /* ── GLOBAL COMMANDER HEADER ── */
         .cmd-global-header {
