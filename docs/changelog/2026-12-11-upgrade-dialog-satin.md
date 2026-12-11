@@ -20,3 +20,10 @@ delivery.
 Verification: Package Integrity, the complete dependency-free test suite, and
 the normal policy hooks. The retained source contracts cover the named modal,
 menu wiring, focus/dismissal contract, inherited material and short-screen limits.
+
+Consumer browser verification found that React's `autoFocus` runs while the
+native dialog is still closed, so `showModal()` selected the first action instead
+of Maybe Later. The follow-up explicitly focuses the dismissal ref immediately
+after opening and captures the menu opener beforehand. The source contract now
+guards that ordering; the consumer retains the rendered regression at desktop
+and phone widths.
