@@ -19,6 +19,7 @@ import { X, Users, Clock, Layout, Map, Bell, Trophy,
 , Printer } from 'lucide-react';
 import CommanderErrorBoundary from './CommanderErrorBoundary';
 import PageHeaderSlot from './PageHeaderSlot';
+import UpgradePlanDialog from './UpgradePlanDialog';
 import FloorCallAlert from './FloorCallAlert';
 import { canAccessRoute, getTierConfig, getMinimumTier, hasFeature, NAV_ROUTE_FEATURES } from '../../../lib/commander/tierConfig';
 import { saveStaffOverride, readStaffOverride, clearStaffOverride } from '../../../lib/commander/staffOverride';
@@ -1302,54 +1303,15 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
 
         {/* ── UPGRADE MODAL ── */}
         {showUpgradeModal && (
-          <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <div onClick={() => setShowUpgradeModal(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.7)' }} />
-            <div style={{
-              position: 'relative', background: 'linear-gradient(135deg, #0f0f0f 0%, #1a1a2e 100%)',
-              borderRadius: 16, width: '90%', maxWidth: 400, padding: 28,
-              boxShadow: '0 12px 48px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.1)',
-              border: '2px solid rgba(255,255,255,0.12)'
-            }}>
-              <div style={{ width: 56, height: 56, borderRadius: 14, background: 'linear-gradient(135deg, #22D3EE, #EF4444)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
-                <Crown size={28} color="#fff" />
-              </div>
-              <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 800, color: '#fff', textAlign: 'center', fontFamily: 'Inter, sans-serif' }}>
-                Upgrade Required
-              </h2>
-              <p style={{ margin: '0 0 20px', fontSize: 14, color: '#999', textAlign: 'center', lineHeight: 1.5, fontFamily: 'Inter, sans-serif' }}>
-                <strong style={{ color: '#22D3EE' }}>{showUpgradeModal.label}</strong> Requires The{' '}
-                <strong style={{ color: '#22D3EE' }}>{showUpgradeModal.upgradeTierName}</strong> Plan
-                {showUpgradeModal.upgradePrice && <> (${showUpgradeModal.upgradePrice}/mo)</>}.
-              </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <button
-                  onClick={() => {
-                    setShowUpgradeModal(null);
-                    setMenuOpen(false);
-                    router.push('/commander/settings?tab=subscription');
-                  }}
-                  style={{
-                    padding: '12px 24px', borderRadius: 10, border: 'none',
-                    background: 'linear-gradient(135deg, #22D3EE, #EF4444)', color: '#fff',
-                    fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'Inter, sans-serif',
-                    boxShadow: '0 4px 16px rgba(34, 211, 238,0.4)'
-                  }}
-                >
-                  Upgrade Plan
-                </button>
-                <button
-                  onClick={() => setShowUpgradeModal(null)}
-                  style={{
-                    padding: '10px 20px', borderRadius: 10, border: '2px solid rgba(255,255,255,0.15)',
-                    background: 'transparent', color: '#888',
-                    fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'Inter, sans-serif'
-                  }}
-                >
-                  Maybe Later
-                </button>
-              </div>
-            </div>
-          </div>
+          <UpgradePlanDialog
+            upgrade={showUpgradeModal}
+            onClose={() => setShowUpgradeModal(null)}
+            onUpgrade={() => {
+              setShowUpgradeModal(null);
+              setMenuOpen(false);
+              router.push('/commander/settings?tab=subscription');
+            }}
+          />
         )}
 
         {/* ── CLUB PAGE CREATION POPUP ── */}
