@@ -72,3 +72,28 @@ test('rolloverHour shifts early-morning instants to the prior business day', () 
     { start: '2026-11-27T10:00:00.000Z', end: '2026-11-28T10:00:00.000Z' });
   assert.equal(businessDayStartISO(twoThirtyAm, 'America/Chicago', 4), '2026-11-27T10:00:00.000Z');
 });
+
+// Preset report windows start on a business-day boundary (2026-12-11).
+import { reportRangeStartISO, REPORT_RANGE_DAYS } from '../src/lib/commander/businessDate.js';
+
+test('preset report windows begin at the start of a venue business day', () => {
+  const now = new Date('2026-12-11T21:00:00Z'); // 3 PM CST Friday Dec 11
+  assert.equal(reportRangeStartISO('today', 'America/Chicago', now), '2026-12-11T06:00:00.000Z');
+  assert.equal(reportRangeStartISO('week', 'America/Chicago', now), '2026-12-05T06:00:00.000Z');
+  assert.equal(reportRangeStartISO('month', 'America/Chicago', now), '2026-11-12T06:00:00.000Z');
+  assert.equal(reportRangeStartISO('quarter', 'America/Chicago', now), '2026-09-13T05:00:00.000Z'); // CDT then
+  assert.deepEqual(REPORT_RANGE_DAYS, { today: 1, week: 7, month: 30, quarter: 90 });
+});
+
+test('a preset window honours the venue rollover hour and an unknown range is today', () => {
+  const lateNight = new Date('2026-12-12T08:30:00Z'); // 2:30 AM CST Sat, before a 4 AM rollover
+  assert.equal(reportRangeStartISO('week', 'America/Chicago', lateNight, 4), '2026-12-05T10:00:00.000Z');
+  assert.equal(reportRangeStartISO('nonsense', 'America/Chicago', lateNight, 4), '2026-12-11T10:00:00.000Z');
+});
+
+test('a 7-day window is the same at 9 AM and 11 PM on one business day', () => {
+  const morning = reportRangeStartISO('week', 'America/New_York', new Date('2026-07-01T13:00:00Z'));
+  const night = reportRangeStartISO('week', 'America/New_York', new Date('2026-07-02T03:00:00Z'));
+  assert.equal(morning, night);
+  assert.equal(morning, '2026-06-25T04:00:00.000Z');
+});
