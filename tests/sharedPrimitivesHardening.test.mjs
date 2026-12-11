@@ -126,7 +126,7 @@ test('MemberCard escapes interpolated HTML, guards blocked popups, omits prematu
   assert.match(src, /function escapeHtml\(/);
   assert.match(src, /if \(!printWindow\) return;/);
   assert.doesNotMatch(src, /printWindow\.close\s*\(/);
-  assert.match(src, /member\?\.qr_code \|\| member\?\.member_number/);
+  assert.match(src, /getMemberCardQrPayload\(member\)/);
   assert.doesNotMatch(src, /member\.id/);
 });
 
@@ -144,7 +144,7 @@ test('MemberDetailPanel defines Field at module scope, falls back to member_numb
   const fieldDeclIdx = src.indexOf('function Field(');
   const panelDeclIdx = src.indexOf('export default function MemberDetailPanel(');
   assert.ok(fieldDeclIdx > -1 && fieldDeclIdx < panelDeclIdx, 'Field must be defined outside MemberDetailPanel');
-  assert.match(src, /activeMember\.qr_code \|\| activeMember\.member_number/);
+  assert.match(src, /<MemberCard member=\{activeMember\}/);
   assert.doesNotMatch(src, /date_of_birth \+ 'T00:00:00'/);
   assert.match(src, /function formatDateOfBirth\(/);
 });

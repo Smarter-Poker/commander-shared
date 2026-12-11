@@ -145,11 +145,6 @@ export default function MemberDetailPanel({ member, venueName, onClose, onUpdate
     if (!member) return null;
 
     const activeMember = fullMember || member;
-    const qrPayload = activeMember.qr_code || activeMember.member_number || '';
-    const qrCodeUrl = qrPayload
-        ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrPayload)}&bgcolor=ffffff&color=000000`
-        : '';
-
     const startEdit = () => {
         const addr = activeMember.address || {};
         setEditForm({
@@ -547,7 +542,7 @@ export default function MemberDetailPanel({ member, venueName, onClose, onUpdate
                             {/* Card Preview */}
                             {showCard ? (
                                 <div className="flex flex-col items-center">
-                                    <MemberCard member={activeMember} venueName={venueName} qrCodeUrl={qrCodeUrl} />
+                                    <MemberCard member={activeMember} venueName={venueName} />
                                     <button onClick={() => setShowCard(false)} className="mt-2 text-sm text-[#BDD0E2]">Hide Card</button>
                                 </div>
                             ) : (
