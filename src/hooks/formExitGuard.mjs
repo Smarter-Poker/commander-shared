@@ -9,7 +9,7 @@ export function installFormExitGuard(win, events, canLeave) {
     }
     let restoring = false;
     function beforeRoute(url, options) {
-        if (restoring && win.location.href === initialUrl) {
+        if (restoring && win.location.href === initialUrl && new URL(url, initialUrl).href === initialUrl) {
             restoring = false;
             return;
         }
@@ -25,14 +25,16 @@ export function installFormExitGuard(win, events, canLeave) {
                 win.history.pushState(initialState, '', initialUrl);
             }
         }
-        const error = Object.assign(new Error('Navigation cancelled'), { cancelled: true });
+        const error = Object.assign(new Error('Navigation Cancelled'), { cancelled: true });
         events.emit('routeChangeError', error, url, options);
         throw error;
     }
+    // Next handles cancellation here before committing the route. A throw
+    // from routeChangeStart escapes its cancellation handler.
     win.addEventListener('beforeunload', beforeUnload);
-    events.on('routeChangeStart', beforeRoute);
+    events.on('beforeHistoryChange', beforeRoute);
     return () => {
         win.removeEventListener('beforeunload', beforeUnload);
-        events.off('routeChangeStart', beforeRoute);
+        events.off('beforeHistoryChange', beforeRoute);
     };
 }

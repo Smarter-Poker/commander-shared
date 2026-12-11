@@ -9,12 +9,13 @@ export function useFormExitGuard(dirty, saving) {
     current.current = { dirty, saving };
     function canLeave() {
         if (current.current.saving) return false;
-        return !current.current.dirty || window.confirm('Discard your unsaved changes?');
+        return !current.current.dirty || window.confirm('Discard Your Unsaved Changes?');
     }
 
     useEffect(() => {
         if (!dirty && !saving) return;
-        return installFormExitGuard(window, Router.events, canLeave);
+        const remove = installFormExitGuard(window, Router.events, canLeave);
+        return () => remove();
     }, [dirty, saving]);
     return canLeave;
 }
