@@ -32,7 +32,7 @@ export default function CompBalanceCard({
         <div className="flex items-center gap-3">
           <div
             className="w-10 h-10 rounded-lg flex items-center justify-center"
-            style={{ backgroundColor: '#2D53D320' }}
+            style={{ backgroundColor: '#1054AE20' }}
           >
             <Wallet size={20} className="text-[#F2F7FF]" />
           </div>
@@ -63,7 +63,7 @@ export default function CompBalanceCard({
           <div className="flex items-center gap-3">
             <div
               className="w-12 h-12 rounded-xl flex items-center justify-center"
-              style={{ backgroundColor: '#2D53D320' }}
+              style={{ backgroundColor: '#1054AE20' }}
             >
               <Wallet size={24} className="text-[#F2F7FF]" />
             </div>

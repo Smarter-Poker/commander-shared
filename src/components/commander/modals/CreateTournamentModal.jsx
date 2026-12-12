@@ -360,7 +360,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
                 <ChevronLeft className="w-5 h-5 text-[#9FB3C8]" />
               </button>
             )}
-            <div className="w-10 h-10 bg-[#2D53D3] rounded-lg flex items-center justify-center">
+            <div className="w-10 h-10 bg-[#1054AE] rounded-lg flex items-center justify-center">
               <Trophy className="w-5 h-5 text-[#081322]" />
             </div>
             <div>
@@ -410,8 +410,8 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
                   type="button"
                   onClick={() => setTemplateCategory(cat.id)}
                   className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${templateCategory === cat.id
-                    ? 'bg-[#2D53D3] text-white'
-                    : 'bg-[#0D192E] text-[#A9BDD1] border border-[#1E3A5F] hover:border-[#2D53D3]'
+                    ? 'bg-[#1054AE] text-white'
+                    : 'bg-[#0D192E] text-[#A9BDD1] border border-[#1E3A5F] hover:border-[#1054AE]'
                     }`}
                 >
                   {cat.label}
@@ -433,7 +433,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
                     key={template.id}
                     type="button"
                     onClick={() => applyTemplate(template)}
-                    className="w-full p-3 bg-[#0D192E] hover:bg-[#132240] border border-[#1E3A5F] hover:border-[#2D53D3]/60 rounded-lg transition-colors flex items-center gap-3 text-left"
+                    className="w-full p-3 bg-[#0D192E] hover:bg-[#132240] border border-[#1E3A5F] hover:border-[#1054AE]/60 rounded-lg transition-colors flex items-center gap-3 text-left"
                   >
                     <div
                       className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
@@ -444,14 +444,14 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <p className="text-sm font-semibold text-white">{template.name}</p>
-                        <span className="px-1.5 py-0.5 rounded bg-[#2D53D3]/15 text-[#F2F7FF] text-[10px] font-semibold">
+                        <span className="px-1.5 py-0.5 rounded bg-[#1054AE]/15 text-[#F2F7FF] text-[10px] font-semibold">
                           {info.startingBB} BB
                         </span>
                         <span className="px-1.5 py-0.5 rounded bg-[#0C55C0]/15 text-[#F2F7FF] text-[10px] font-semibold">
                           BBA
                         </span>
                         {template.is_multi_day && (
-                          <span className="px-1.5 py-0.5 rounded bg-[#2D53D3]/15 text-[#F2F7FF] text-[10px] font-semibold">
+                          <span className="px-1.5 py-0.5 rounded bg-[#1054AE]/15 text-[#F2F7FF] text-[10px] font-semibold">
                             Multi-Day
                           </span>
                         )}
@@ -513,7 +513,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
                     type="button"
                     onClick={() => setTournamentType(type.value)}
                     className={`h-9 px-2 rounded-lg text-xs font-medium transition-colors ${tournamentType === type.value
-                      ? 'bg-[#2D53D3] text-white font-semibold'
+                      ? 'bg-[#1054AE] text-white font-semibold'
                       : 'bg-[#0D192E] text-white hover:bg-[#132240]'
                       }`}
                   >
@@ -548,7 +548,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
                       setBuyinFee(amount === 0 ? 0 : Math.round(amount * 0.2));
                     }}
                     className={`h-9 rounded-lg text-xs font-medium transition-colors ${buyinAmount === amount
-                      ? 'bg-[#2D53D3] text-white font-semibold'
+                      ? 'bg-[#1054AE] text-white font-semibold'
                       : 'bg-[#0D192E] text-white hover:bg-[#132240]'
                       }`}
                   >
@@ -590,7 +590,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
                     type="button"
                     onClick={() => setStartingChips(chips)}
                     className={`flex-1 min-w-[52px] h-9 rounded-lg text-xs font-medium transition-colors ${startingChips === chips
-                      ? 'bg-[#2D53D3] text-white font-semibold'
+                      ? 'bg-[#1054AE] text-white font-semibold'
                       : 'bg-[#0D192E] text-white hover:bg-[#132240]'
                       }`}
                   >
@@ -695,7 +695,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
                     }}
                     aria-pressed={allowsAddon}
                     aria-label="Allow Add-On"
-                    className={`w-10 h-6 rounded-full transition-colors ${allowsAddon ? 'bg-[#2D53D3]' : 'bg-[#1E3A5F]'}`}
+                    className={`w-10 h-6 rounded-full transition-colors ${allowsAddon ? 'bg-[#1054AE]' : 'bg-[#1E3A5F]'}`}
                   >
                     <div className={`w-4 h-4 bg-white rounded-full transition-transform ${allowsAddon ? 'translate-x-5' : 'translate-x-1'}`}></div>
                   </button>
@@ -749,7 +749,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
                     type="button"
                     onClick={() => setLateRegLevels(lvl)}
                     className={`h-9 rounded-lg text-sm font-medium transition-colors ${lateRegLevels === lvl
-                      ? 'bg-[#2D53D3] text-white font-semibold'
+                      ? 'bg-[#1054AE] text-white font-semibold'
                       : 'bg-[#0D192E] text-white hover:bg-[#132240]'
                       }`}
                   >
@@ -822,7 +822,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
                 <button
                   type="button"
                   onClick={() => setIsMultiDay(!isMultiDay)}
-                  className={`w-10 h-6 rounded-full transition-colors ${isMultiDay ? 'bg-[#2D53D3]' : 'bg-[#1E3A5F]'}`}
+                  className={`w-10 h-6 rounded-full transition-colors ${isMultiDay ? 'bg-[#1054AE]' : 'bg-[#1E3A5F]'}`}
                 >
                   <div className={`w-4 h-4 bg-white rounded-full transition-transform ${isMultiDay ? 'translate-x-5' : 'translate-x-1'}`}></div>
                 </button>
@@ -839,7 +839,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
                             type="button"
                             onClick={() => setTotalDays(d)}
                             className={`h-8 rounded text-sm font-medium transition-colors ${totalDays === d
-                              ? 'bg-[#2D53D3] text-white font-semibold'
+                              ? 'bg-[#1054AE] text-white font-semibold'
                               : 'bg-[#132240] text-white hover:bg-[#1E3A5F]'
                               }`}
                           >
@@ -884,7 +884,7 @@ function CreateTournamentModal({ isOpen, onClose, onSubmit, venueId }) {
               <button
                 type="button"
                 onClick={() => setPostToClubPage(!postToClubPage)}
-                className={`w-10 h-6 rounded-full transition-colors ${postToClubPage ? 'bg-[#2D53D3]' : 'bg-[#1E3A5F]'}`}
+                className={`w-10 h-6 rounded-full transition-colors ${postToClubPage ? 'bg-[#1054AE]' : 'bg-[#1E3A5F]'}`}
               >
                 <div className={`w-4 h-4 bg-white rounded-full transition-transform ${postToClubPage ? 'translate-x-5' : 'translate-x-1'}`}></div>
               </button>

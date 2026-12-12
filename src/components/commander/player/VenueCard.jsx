@@ -12,7 +12,7 @@ export default function VenueCard({ venue, games = [], waitlistCounts = {} }) {
   return (
     <Link
       href={`/hub/commander/venue/${venue.id}`}
-      className="block cmd-panel cmd-corner-lights p-6 hover:shadow-[0_0_30px_rgba(45,83,211,0.3)] transition-all group"
+      className="block cmd-panel cmd-corner-lights p-6 hover:shadow-[0_0_30px_rgba(16, 84, 174,0.3)] transition-all group"
     >
       {/* Corner glow lights */}
       <span className="cmd-light cmd-light-tl" />

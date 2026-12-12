@@ -42,7 +42,7 @@ export default function CommanderEffectsProvider({ children }) {
 
     // ── Confetti Effect ──
     const triggerConfetti = useCallback(() => {
-        const colors = ['#2D53D3', '#2D53D3', '#2D53D3', '#EF4444', '#2D53D3', '#2D53D3', '#fff'];
+        const colors = ['#1054AE', '#1054AE', '#1054AE', '#EF4444', '#1054AE', '#1054AE', '#fff'];
         const particles = [];
         for (let i = 0; i < 40; i++) {
             particles.push({
@@ -87,7 +87,7 @@ export default function CommanderEffectsProvider({ children }) {
             eventBus.on(EventType.CELEBRATION, (e) => {
                 const type = e.payload?.type;
                 if (type === 'confetti' || !type) triggerConfetti();
-                if (type === 'flash') triggerFlash('#2D53D3', 300);
+                if (type === 'flash') triggerFlash('#1054AE', 300);
             }),
             eventBus.on(EventType.SCREEN_SHAKE, (e) => {
                 triggerShake(e.payload?.intensity);

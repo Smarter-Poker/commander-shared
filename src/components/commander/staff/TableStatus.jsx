@@ -14,16 +14,16 @@ const STATUS_CONFIG = {
     label: 'Available'
   },
   in_use: {
-    color: 'bg-[#2D53D3]',
+    color: 'bg-[#1054AE]',
     textColor: 'text-[#F2F7FF]',
-    bgColor: 'bg-[#2D53D3]/10',
+    bgColor: 'bg-[#1054AE]/10',
     icon: Users,
     label: 'In Use'
   },
   reserved: {
-    color: 'bg-[#2D53D3]',
+    color: 'bg-[#1054AE]',
     textColor: 'text-[#F2F7FF]',
-    bgColor: 'bg-[#2D53D3]/10',
+    bgColor: 'bg-[#1054AE]/10',
     icon: Clock,
     label: 'Reserved'
   },
@@ -54,8 +54,8 @@ export default function TableStatus({
       onClick={onClick}
       className={`w-full p-4 rounded-lg border-2 transition-all text-left ${
         selected
-          ? 'border-[#2D53D3] bg-[#2D53D3]/10'
-          : 'border-[#445E77] bg-[#132240] hover:border-[#2D53D3]'
+          ? 'border-[#1054AE] bg-[#1054AE]/10'
+          : 'border-[#445E77] bg-[#132240] hover:border-[#1054AE]'
       }`}
     >
       <div className="flex items-start justify-between mb-2">
@@ -96,7 +96,7 @@ export default function TableStatus({
               <div
                 key={i}
                 className={`h-2 flex-1 rounded-full ${
-                  i < occupiedSeats ? 'bg-[#2D53D3]' : 'bg-[#445E77]'
+                  i < occupiedSeats ? 'bg-[#1054AE]' : 'bg-[#445E77]'
                 }`}
               />
             ))}

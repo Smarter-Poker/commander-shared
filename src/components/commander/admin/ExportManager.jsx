@@ -106,7 +106,7 @@ function ExportJobCard({ job, onDownload, onRefresh }) {
           <div className="h-1 rounded-full overflow-hidden bg-[#0D192E]">
             <div
               className="h-full transition-all"
-              style={{ width: `${job.progress}%`, backgroundColor: '#2D53D3' }}
+              style={{ width: `${job.progress}%`, backgroundColor: '#1054AE' }}
             />
           </div>
           <div className="text-xs text-[#8FA6BE] mt-1">{job.progress}% Complete</div>
@@ -266,7 +266,7 @@ export default function ExportManager({
                     type="button"
                     onClick={() => { setCreateError(''); setFormData({ ...formData, export_type: type.value }); }}
                     className={`p-3 rounded-lg border text-left transition-all ${
-                      isSelected ? 'ring-2 ring-[#2D53D3] border-[#2D53D3] bg-[#2D53D3]/10' : 'border-[#445E77] bg-[#0D192E]'
+                      isSelected ? 'ring-2 ring-[#1054AE] border-[#1054AE] bg-[#1054AE]/10' : 'border-[#445E77] bg-[#0D192E]'
                     }`}
                   >
                     <TypeIcon size={20} className={isSelected ? 'text-[#F2F7FF]' : 'text-[#9FB3C8]'} />
@@ -291,7 +291,7 @@ export default function ExportManager({
                     type="button"
                     onClick={() => setFormData({ ...formData, format: format.value })}
                     className={`flex items-center gap-2 px-4 py-2 rounded-lg border transition-all ${
-                      isSelected ? 'ring-2 ring-[#2D53D3] border-[#2D53D3] bg-[#2D53D3]/10' : 'border-[#445E77] bg-[#0D192E]'
+                      isSelected ? 'ring-2 ring-[#1054AE] border-[#1054AE] bg-[#1054AE]/10' : 'border-[#445E77] bg-[#0D192E]'
                     }`}
                   >
                     <FormatIcon size={16} className={isSelected ? 'text-[#F2F7FF]' : 'text-[#9FB3C8]'} />

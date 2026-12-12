@@ -90,7 +90,7 @@ function VenueCard({ venue, onSelect, onViewDetails, isSelected }) {
     <div
       onClick={() => onSelect(venue)}
       className={`cmd-panel p-4 cursor-pointer transition-all ${
-        isSelected ? 'ring-2 ring-[#2D53D3] border-[#2D53D3]' : 'hover:border-[#2D53D3]'
+        isSelected ? 'ring-2 ring-[#1054AE] border-[#1054AE]' : 'hover:border-[#1054AE]'
       }`}
     >
       <div className="flex items-start justify-between mb-3">
@@ -120,7 +120,7 @@ function VenueCard({ venue, onSelect, onViewDetails, isSelected }) {
           <span
             className="px-2 py-1 text-xs font-medium rounded capitalize"
             style={{
-              backgroundColor: venue.role === 'owner' ? '#2D53D320' : '#0D192E',
+              backgroundColor: venue.role === 'owner' ? '#1054AE20' : '#0D192E',
               color: venue.role === 'owner' ? '#F2F7FF' : '#BDD0E2'
             }}
           >
@@ -428,7 +428,7 @@ export default function MultiVenueDashboard({
                   key={venue.id}
                   onClick={() => handleVenueSelect(venue)}
                   className={`cmd-panel p-4 cursor-pointer flex items-center justify-between ${
-                    selectedVenue?.id === venue.id ? 'ring-2 ring-[#2D53D3] border-[#2D53D3]' : ''
+                    selectedVenue?.id === venue.id ? 'ring-2 ring-[#1054AE] border-[#1054AE]' : ''
                   }`}
                 >
                   <div className="flex items-center gap-3">

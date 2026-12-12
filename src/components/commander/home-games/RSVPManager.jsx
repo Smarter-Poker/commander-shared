@@ -72,7 +72,7 @@ export default function RSVPManager({
               key={key}
               onClick={() => setFilterStatus(filterStatus === key ? 'all' : key)}
               className={`cmd-panel p-3 text-center transition-colors ${
-                filterStatus === key ? 'ring-1 ring-[#2D53D3]' : ''
+                filterStatus === key ? 'ring-1 ring-[#1054AE]' : ''
               }`}
             >
               <Icon size={18} className="mx-auto mb-1" style={{ color: config.color }} />
@@ -102,7 +102,7 @@ export default function RSVPManager({
             className="h-full rounded-full transition-all"
             style={{
               width: `${Math.min((confirmed / capacity) * 100, 100)}%`,
-              backgroundColor: confirmed >= capacity ? '#EF4444' : '#2D53D3'
+              backgroundColor: confirmed >= capacity ? '#EF4444' : '#1054AE'
             }}
           />
         </div>
@@ -184,7 +184,7 @@ export default function RSVPManager({
                       {isHost && onSendMessage && rsvp.user_id && (
                         <button
                           onClick={() => onSendMessage(rsvp.user_id)}
-                          className="p-2 rounded-lg border border-[#445E77] text-[#F2F7FF] hover:border-[#2D53D3] transition-colors"
+                          className="p-2 rounded-lg border border-[#445E77] text-[#F2F7FF] hover:border-[#1054AE] transition-colors"
                           title="Message Player"
                         >
                           <MessageSquare size={16} />
@@ -195,7 +195,7 @@ export default function RSVPManager({
                           <button
                             onClick={() => onApprove?.(rsvp.id)}
                             disabled={isLoading}
-                            className="p-2 rounded-lg border border-[#445E77] text-[#F2F7FF] hover:border-[#2D53D3] transition-colors disabled:opacity-50"
+                            className="p-2 rounded-lg border border-[#445E77] text-[#F2F7FF] hover:border-[#1054AE] transition-colors disabled:opacity-50"
                             title="Approve"
                           >
                             <Check size={16} />
@@ -203,7 +203,7 @@ export default function RSVPManager({
                           <button
                             onClick={() => onWaitlist?.(rsvp.id)}
                             disabled={isLoading}
-                            className="p-2 rounded-lg border border-[#445E77] text-[#F2F7FF] hover:border-[#2D53D3] transition-colors disabled:opacity-50"
+                            className="p-2 rounded-lg border border-[#445E77] text-[#F2F7FF] hover:border-[#1054AE] transition-colors disabled:opacity-50"
                             title="Waitlist"
                           >
                             <Clock size={16} />

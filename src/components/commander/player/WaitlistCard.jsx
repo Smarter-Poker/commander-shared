@@ -9,7 +9,7 @@ export default function WaitlistCard({ entry, onLeave, confirmingLeave = false }
   const isCalled = waitlist_entry?.status === 'called';
 
   return (
-    <div className={`cmd-panel cmd-corner-lights p-6 ${isCalled ? 'shadow-[0_0_30px_rgba(45, 83, 211,0.4)]' : ''}`}>
+    <div className={`cmd-panel cmd-corner-lights p-6 ${isCalled ? 'shadow-[0_0_30px_rgba(16, 84, 174,0.4)]' : ''}`}>
       {/* Corner glow lights */}
       <span className="cmd-light cmd-light-tl" />
       <span className="cmd-light cmd-light-tr" />
@@ -25,8 +25,8 @@ export default function WaitlistCard({ entry, onLeave, confirmingLeave = false }
       {/* Seat Ready Alert */}
       {isCalled && (
         <div className="mb-5 cmd-inset p-5 text-center" style={{
-          borderColor: '#2D53D3',
-          boxShadow: '0 0 25px rgba(45, 83, 211, 0.3), inset 0 4px 12px rgba(0,0,0,0.5)'
+          borderColor: '#1054AE',
+          boxShadow: '0 0 25px rgba(16, 84, 174, 0.3), inset 0 4px 12px rgba(0,0,0,0.5)'
         }}>
           <div className="flex items-center justify-center gap-3">
             <AlertTriangle className="w-6 h-6 text-[#F2F7FF]" />
@@ -79,8 +79,8 @@ export default function WaitlistCard({ entry, onLeave, confirmingLeave = false }
         </div>
 
         <div className="h-16 w-px" style={{
-          background: 'linear-gradient(180deg, transparent 0%, #2D53D3 50%, transparent 100%)',
-          boxShadow: '0 0 10px rgba(45, 83, 211, 0.5)'
+          background: 'linear-gradient(180deg, transparent 0%, #1054AE 50%, transparent 100%)',
+          boxShadow: '0 0 10px rgba(16, 84, 174, 0.5)'
         }} />
 
         <div className="text-center">

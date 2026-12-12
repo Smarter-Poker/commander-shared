@@ -87,7 +87,7 @@ function SessionRow({ session, onCheckout, onView }) {
         onClick={onView}
         className="flex items-center gap-3 text-left hover:bg-[#0B1426] -m-2 p-2 rounded-lg transition-colors"
       >
-        <div className="w-10 h-10 rounded-full bg-[#2D53D3]/10 flex items-center justify-center">
+        <div className="w-10 h-10 rounded-full bg-[#1054AE]/10 flex items-center justify-center">
           {session.profiles?.avatar_url ? (
             <img
               src={session.profiles.avatar_url}

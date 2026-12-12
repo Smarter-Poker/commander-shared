@@ -38,15 +38,15 @@ const PROMOTION_TYPE_ICONS = {
 };
 
 const PROMOTION_TYPE_COLORS = {
-  high_hand: '#2D53D3',
+  high_hand: '#1054AE',
   bad_beat: '#EF4444',
-  splash_pot: '#2D53D3',
-  happy_hour: '#2D53D3',
-  new_player: '#2D53D3',
-  referral: '#2D53D3',
-  loyalty: '#2D53D3',
-  tournament_bonus: '#2D53D3',
-  cash_back: '#2D53D3',
+  splash_pot: '#1054AE',
+  happy_hour: '#1054AE',
+  new_player: '#1054AE',
+  referral: '#1054AE',
+  loyalty: '#1054AE',
+  tournament_bonus: '#1054AE',
+  cash_back: '#1054AE',
   drawing: '#A9C4DE',
   custom: '#6B7280',
   other: '#6B7280'
@@ -54,9 +54,9 @@ const PROMOTION_TYPE_COLORS = {
 
 const STATUS_STYLES = {
   draft: { bg: 'rgba(107,114,128,0.15)', text: '#9CA3AF', border: 'rgba(107,114,128,0.3)', label: 'Draft' },
-  scheduled: { bg: 'rgba(45,83,211,0.15)', text: '#F2F7FF', border: 'rgba(45,83,211,0.3)', label: 'Scheduled' },
-  active: { bg: 'rgba(45, 83, 211,0.15)', text: '#F2F7FF', border: 'rgba(45, 83, 211,0.3)', label: 'Active' },
-  paused: { bg: 'rgba(45, 83, 211,0.15)', text: '#F2F7FF', border: 'rgba(45, 83, 211,0.3)', label: 'Paused' },
+  scheduled: { bg: 'rgba(16, 84, 174,0.15)', text: '#F2F7FF', border: 'rgba(16, 84, 174,0.3)', label: 'Scheduled' },
+  active: { bg: 'rgba(16, 84, 174,0.15)', text: '#F2F7FF', border: 'rgba(16, 84, 174,0.3)', label: 'Active' },
+  paused: { bg: 'rgba(16, 84, 174,0.15)', text: '#F2F7FF', border: 'rgba(16, 84, 174,0.3)', label: 'Paused' },
   expired: { bg: 'rgba(239,68,68,0.15)', text: '#F87171', border: 'rgba(239,68,68,0.3)', label: 'Expired' },
   completed: { bg: 'rgba(107,114,128,0.15)', text: '#9CA3AF', border: 'rgba(107,114,128,0.3)', label: 'Completed' },
   cancelled: { bg: 'rgba(239,68,68,0.15)', text: '#F87171', border: 'rgba(239,68,68,0.3)', label: 'Cancelled' }
@@ -256,7 +256,7 @@ export default function PromotionCard({
         {/* Status + Featured */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           {promotion.is_featured && (
-            <Star size={14} color="#F2F7FF" fill="#2D53D3" />
+            <Star size={14} color="#F2F7FF" fill="#1054AE" />
           )}
           <span style={{
             fontSize: 10, fontWeight: 700, letterSpacing: 0.5,
@@ -308,8 +308,8 @@ export default function PromotionCard({
           <div style={{
             display: 'flex', alignItems: 'center', gap: 8,
             padding: '6px 10px', borderRadius: 8,
-            background: countdown.urgent ? 'rgba(239,68,68,0.1)' : 'rgba(45, 83, 211,0.08)',
-            border: `1px solid ${countdown.urgent ? 'rgba(239,68,68,0.2)' : 'rgba(45, 83, 211,0.15)'}`,
+            background: countdown.urgent ? 'rgba(239,68,68,0.1)' : 'rgba(16, 84, 174,0.08)',
+            border: `1px solid ${countdown.urgent ? 'rgba(239,68,68,0.2)' : 'rgba(16, 84, 174,0.15)'}`,
           }}>
             <Timer size={14} color={legibleText(countdown.urgent ? '#F87171' : '#F2F7FF')} style={{ flexShrink: 0 }} />
             <span style={{
@@ -370,7 +370,7 @@ export default function PromotionCard({
                 transition: 'background 0.15s',
                 borderRight: '1px solid #2A4560',
               }}
-              onMouseEnter={e => e.currentTarget.style.background = 'rgba(45, 83, 211,0.08)'}
+              onMouseEnter={e => e.currentTarget.style.background = 'rgba(16, 84, 174,0.08)'}
               onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
             >
               <Edit3 size={14} />
@@ -388,7 +388,7 @@ export default function PromotionCard({
                 transition: 'background 0.15s',
                 borderRight: onViewAwards ? '1px solid #2A4560' : 'none',
               }}
-              onMouseEnter={e => e.currentTarget.style.background = 'rgba(45,83,211,0.08)'}
+              onMouseEnter={e => e.currentTarget.style.background = 'rgba(16, 84, 174,0.08)'}
               onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
             >
               <Copy size={14} />

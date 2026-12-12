@@ -402,13 +402,13 @@ export default function IdCaptureModal({ isOpen, onClose, onComplete }) {
                     const offY = (h - vh * cover) / 2;
                     const pts = quad.map((p) => ({ x: p.x * s * cover + offX, y: p.y * s * cover + offY }));
                     const ready = stableCountRef.current >= AUTO.stableFrames;
-                    const accent = ready ? '#2D53D3' : '#2D53D3';
+                    const accent = ready ? '#1054AE' : '#1054AE';
 
                     ctx.beginPath();
                     ctx.moveTo(pts[0].x, pts[0].y);
                     for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
                     ctx.closePath();
-                    ctx.fillStyle = ready ? 'rgba(45, 83, 211,0.14)' : 'rgba(45, 83, 211,0.10)';
+                    ctx.fillStyle = ready ? 'rgba(16, 84, 174,0.14)' : 'rgba(16, 84, 174,0.10)';
                     ctx.fill();
                     ctx.strokeStyle = accent;
                     ctx.lineWidth = ready ? 4 : 3;
@@ -684,7 +684,7 @@ export default function IdCaptureModal({ isOpen, onClose, onComplete }) {
                 </div>
 
                 {/* Privacy banner. Stated where staff and the member can see it. */}
-                <div className="mx-4 mt-3 p-2.5 bg-[#0C55C0]/10 border border-[#2D53D3]/30 rounded-lg flex items-start gap-2">
+                <div className="mx-4 mt-3 p-2.5 bg-[#0C55C0]/10 border border-[#1054AE]/30 rounded-lg flex items-start gap-2">
                     <ShieldCheck className="w-4 h-4 text-[#F2F7FF] flex-shrink-0 mt-0.5" />
                     <p className="text-xs text-[#BDD0E2]">
                         ID Images Are Never Saved To This Device And Are Never Uploaded. Only The
@@ -770,7 +770,7 @@ export default function IdCaptureModal({ isOpen, onClose, onComplete }) {
                             )}
 
                             {side === 'back' && !busy && decodeState === 'ok' && parsed && (
-                                <div className="bg-[#040D18] rounded-xl p-4 space-y-3 border border-[#2D53D3]/30">
+                                <div className="bg-[#040D18] rounded-xl p-4 space-y-3 border border-[#1054AE]/30">
                                     <div className="flex items-center gap-2">
                                         <Check className="w-4 h-4 text-[#F2F7FF]" />
                                         <p className="text-sm font-medium text-[#F2F7FF]">Details Read From The ID</p>
@@ -804,7 +804,7 @@ export default function IdCaptureModal({ isOpen, onClose, onComplete }) {
                                         </div>
                                     )}
                                     {age != null && age < 21 && (
-                                        <div className="flex items-center gap-2 p-2 bg-[#2D53D3]/10 border border-[#2D53D3]/30 rounded-lg">
+                                        <div className="flex items-center gap-2 p-2 bg-[#1054AE]/10 border border-[#1054AE]/30 rounded-lg">
                                             <AlertCircle className="w-4 h-4 text-[#F2F7FF]" />
                                             <p className="text-xs text-[#F2F7FF]">This Member Is {age}. Check Your Venue Age Policy.</p>
                                         </div>
@@ -818,7 +818,7 @@ export default function IdCaptureModal({ isOpen, onClose, onComplete }) {
                             )}
 
                             {side === 'back' && !busy && decodeState === 'not-found' && (
-                                <div className="p-3 bg-[#2D53D3]/10 border border-[#2D53D3]/30 rounded-lg space-y-1">
+                                <div className="p-3 bg-[#1054AE]/10 border border-[#1054AE]/30 rounded-lg space-y-1">
                                     <p className="text-sm font-medium text-[#F2F7FF]">Barcode Not Read</p>
                                     <p className="text-xs text-[#BDD0E2]">
                                         Retake With The Barcode Flat And Well Lit, Or Continue And Enter The Details By Hand.
@@ -827,7 +827,7 @@ export default function IdCaptureModal({ isOpen, onClose, onComplete }) {
                             )}
 
                             {side === 'back' && !busy && decodeState === 'face' && (
-                                <div className="p-3 bg-[#2D53D3]/10 border border-[#2D53D3]/30 rounded-lg space-y-1">
+                                <div className="p-3 bg-[#1054AE]/10 border border-[#1054AE]/30 rounded-lg space-y-1">
                                     <p className="text-sm font-medium text-[#F2F7FF]">Read From The Front Of The Card</p>
                                     <p className="text-xs text-[#BDD0E2]">
                                         The Barcode Would Not Scan, So These Details Come From The Printed Side.
@@ -837,7 +837,7 @@ export default function IdCaptureModal({ isOpen, onClose, onComplete }) {
                             )}
 
                             {side === 'back' && !busy && decodeState === 'unsupported' && (
-                                <div className="p-3 bg-[#2D53D3]/10 border border-[#2D53D3]/30 rounded-lg space-y-1">
+                                <div className="p-3 bg-[#1054AE]/10 border border-[#1054AE]/30 rounded-lg space-y-1">
                                     <p className="text-sm font-medium text-[#F2F7FF]">This Browser Cannot Read ID Barcodes</p>
                                     <p className="text-xs text-[#BDD0E2]">
                                         Safari On iPhone And iPad Has No Barcode Reader. Use An Android Tablet Or Chrome,

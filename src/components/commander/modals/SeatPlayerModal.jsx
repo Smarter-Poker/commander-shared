@@ -162,7 +162,7 @@ export default function SeatPlayerModal({
                           setSelectedSeat(null);
                         }}
                         className={`w-full p-3 rounded-lg text-left transition-colors ${selectedGame?.id === game.id
-                            ? 'bg-[#2D53D3] text-white'
+                            ? 'bg-[#1054AE] text-white'
                             : 'bg-[#0D192E] text-white hover:bg-[#132240]'
                           }`}
                       >

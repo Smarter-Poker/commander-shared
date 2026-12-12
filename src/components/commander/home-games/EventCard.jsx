@@ -7,16 +7,16 @@ import { Calendar, Clock, Users, User } from 'lucide-react';
 
 const STATUS_CONFIG = {
   draft: { label: 'Draft', color: 'bg-[#6B7280]' },
-  scheduled: { label: 'Scheduled', color: 'bg-[#2D53D3]' },
+  scheduled: { label: 'Scheduled', color: 'bg-[#1054AE]' },
   confirmed: { label: 'Confirmed', color: 'bg-[#0C55C0]' },
-  in_progress: { label: 'In Progress', color: 'bg-[#2D53D3]' },
+  in_progress: { label: 'In Progress', color: 'bg-[#1054AE]' },
   completed: { label: 'Completed', color: 'bg-[#6B7280]' },
   cancelled: { label: 'Cancelled', color: 'bg-[#EF4444]' }
 };
 
 const RSVP_CONFIG = {
   yes: { label: 'Going', color: 'text-[#F2F7FF]', bg: 'bg-[#0C55C0]/10' },
-  maybe: { label: 'Maybe', color: 'text-[#F2F7FF]', bg: 'bg-[#2D53D3]/10' },
+  maybe: { label: 'Maybe', color: 'text-[#F2F7FF]', bg: 'bg-[#1054AE]/10' },
   no: { label: 'Not Going', color: 'text-[#EF4444]', bg: 'bg-[#EF4444]/10' },
   waitlist: { label: 'Waitlist', color: 'text-[#9FB3C8]', bg: 'bg-[#0D192E]' }
 };
@@ -64,7 +64,7 @@ export default function EventCard({
   return (
     <div
       onClick={onClick}
-      className="cmd-panel overflow-hidden hover:border-[#2D53D3] transition-colors cursor-pointer"
+      className="cmd-panel overflow-hidden hover:border-[#1054AE] transition-colors cursor-pointer"
     >
       {/* Header */}
       <div className="p-4">
@@ -103,7 +103,7 @@ export default function EventCard({
             {event.game_type?.toUpperCase() || 'NLHE'}
           </span>
           {event.stakes && (
-            <span className="px-2 py-1 bg-[#2D53D3]/10 rounded text-xs font-medium text-[#F2F7FF]">
+            <span className="px-2 py-1 bg-[#1054AE]/10 rounded text-xs font-medium text-[#F2F7FF]">
               {event.stakes}
             </span>
           )}
@@ -196,7 +196,7 @@ export function EventListItem({ event, onClick }) {
       onClick={onClick}
       className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-[#0B1426] text-left transition-colors"
     >
-      <div className="w-12 h-12 rounded-lg bg-[#2D53D3]/10 flex flex-col items-center justify-center">
+      <div className="w-12 h-12 rounded-lg bg-[#1054AE]/10 flex flex-col items-center justify-center">
         <span className="text-xs text-[#F2F7FF] font-medium">
           {formatDate(event.scheduled_date).split(' ')[0]}
         </span>

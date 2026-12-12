@@ -386,7 +386,7 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                 <div className="grid grid-cols-2 gap-3">
                                     <button
                                         onClick={() => { setIdNotice(null); setShowIdCapture(true); }}
-                                        className="py-5 px-3 border-2 border-dashed border-[#445E77] rounded-lg flex flex-col items-center gap-2 hover:border-[#2D53D3] transition-colors"
+                                        className="py-5 px-3 border-2 border-dashed border-[#445E77] rounded-lg flex flex-col items-center gap-2 hover:border-[#1054AE] transition-colors"
                                     >
                                         <ScanLine className="w-7 h-7 text-[#F2F7FF]" />
                                         <span className="text-sm font-medium text-[#F2F7FF]">Scan ID</span>
@@ -394,7 +394,7 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                     </button>
                                     <button
                                         onClick={() => { setIdNotice(null); setWedgeOpen(true); }}
-                                        className="py-5 px-3 border-2 border-dashed border-[#445E77] rounded-lg flex flex-col items-center gap-2 hover:border-[#2D53D3] transition-colors"
+                                        className="py-5 px-3 border-2 border-dashed border-[#445E77] rounded-lg flex flex-col items-center gap-2 hover:border-[#1054AE] transition-colors"
                                     >
                                         <Keyboard className="w-7 h-7 text-[#BDD0E2]" />
                                         <span className="text-sm font-medium text-[#F2F7FF]">ID Scanner</span>
@@ -413,7 +413,7 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                             rows={2}
                                             onChange={(e) => handleWedgeInput(e.target.value)}
                                             onBlur={() => { if (wedgeRef.current) wedgeRef.current.value = ''; }}
-                                            className="w-full px-3 py-2.5 bg-[#132A42] border border-[#2D53D3] rounded-lg text-[#F2F7FF] text-xs font-mono focus:outline-none resize-none"
+                                            className="w-full px-3 py-2.5 bg-[#132A42] border border-[#1054AE] rounded-lg text-[#F2F7FF] text-xs font-mono focus:outline-none resize-none"
                                             placeholder="Waiting For The ID Scanner..."
                                             aria-label="ID Scanner Input"
                                         />
@@ -424,8 +424,8 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
 
                                 {idNotice && (
                                     <div className={`p-2.5 rounded-lg flex items-start gap-2 border ${idNotice.tone === 'ok'
-                                        ? 'bg-[#0C55C0]/10 border-[#2D53D3]/30'
-                                        : 'bg-[#2D53D3]/10 border-[#2D53D3]/30'}`}>
+                                        ? 'bg-[#0C55C0]/10 border-[#1054AE]/30'
+                                        : 'bg-[#1054AE]/10 border-[#1054AE]/30'}`}>
                                         {idNotice.tone === 'ok'
                                             ? <ShieldCheck className="w-4 h-4 text-[#F2F7FF] flex-shrink-0 mt-0.5" />
                                             : <AlertCircle className="w-4 h-4 text-[#F2F7FF] flex-shrink-0 mt-0.5" />}
@@ -475,13 +475,13 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                 <div>
                                     <label className="block text-xs text-[#BDD0E2] mb-1">First Name *</label>
                                     <input type="text" value={form.first_name} onChange={e => updateForm('first_name', e.target.value)}
-                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none"
+                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none"
                                         placeholder="John" />
                                 </div>
                                 <div>
                                     <label className="block text-xs text-[#BDD0E2] mb-1">Last Name *</label>
                                     <input type="text" value={form.last_name} onChange={e => updateForm('last_name', e.target.value)}
-                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none"
+                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none"
                                         placeholder="Smith" />
                                 </div>
                             </div>
@@ -492,7 +492,7 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                     <Calendar className="w-3 h-3" /> Date Of Birth
                                 </label>
                                 <input type="date" value={form.date_of_birth} onChange={e => updateForm('date_of_birth', e.target.value)}
-                                    className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none" />
+                                    className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none" />
                             </div>
 
                             {/* ID Info */}
@@ -502,14 +502,14 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                         <CreditCard className="w-3 h-3" /> ID Type
                                     </label>
                                     <select value={form.id_type} onChange={e => updateForm('id_type', e.target.value)}
-                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none">
+                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none">
                                         {ID_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                                     </select>
                                 </div>
                                 <div>
                                     <label className="block text-xs text-[#BDD0E2] mb-1">ID Number</label>
                                     <input type="text" value={form.id_number} onChange={e => updateForm('id_number', e.target.value)}
-                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none"
+                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none"
                                         placeholder="DL12345678" />
                                 </div>
                             </div>
@@ -518,7 +518,7 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                 <div>
                                     <label className="block text-xs text-[#BDD0E2] mb-1">Issuing State</label>
                                     <select value={form.id_state} onChange={e => updateForm('id_state', e.target.value)}
-                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none">
+                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none">
                                         <option value="">Select...</option>
                                         {US_STATES.map(s => <option key={s} value={s}>{s}</option>)}
                                     </select>
@@ -526,7 +526,7 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                 <div>
                                     <label className="block text-xs text-[#BDD0E2] mb-1">ID Expiry</label>
                                     <input type="date" value={form.id_expiry} onChange={e => updateForm('id_expiry', e.target.value)}
-                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none" />
+                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none" />
                                 </div>
                             </div>
                         </>
@@ -542,7 +542,7 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                     <Mail className="w-3 h-3" /> Email
                                 </label>
                                 <input type="email" value={form.email} onChange={e => updateForm('email', e.target.value)}
-                                    className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none"
+                                    className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none"
                                     placeholder="john@example.com" />
                             </div>
 
@@ -551,7 +551,7 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                     <Phone className="w-3 h-3" /> Phone
                                 </label>
                                 <input type="tel" value={form.phone} onChange={e => updateForm('phone', e.target.value)}
-                                    className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none"
+                                    className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none"
                                     placeholder="(555) 123-4567" />
                             </div>
 
@@ -562,7 +562,7 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                             <div>
                                 <label className="block text-xs text-[#BDD0E2] mb-1">Street</label>
                                 <input type="text" value={form.address_street} onChange={e => updateForm('address_street', e.target.value)}
-                                    className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none"
+                                    className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none"
                                     placeholder="123 Main St" />
                             </div>
 
@@ -570,13 +570,13 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                 <div className="col-span-2">
                                     <label className="block text-xs text-[#BDD0E2] mb-1">City</label>
                                     <input type="text" value={form.address_city} onChange={e => updateForm('address_city', e.target.value)}
-                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none"
+                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none"
                                         placeholder="City" />
                                 </div>
                                 <div>
                                     <label className="block text-xs text-[#BDD0E2] mb-1">State</label>
                                     <select value={form.address_state} onChange={e => updateForm('address_state', e.target.value)}
-                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none">
+                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none">
                                         <option value="">--</option>
                                         {US_STATES.map(s => <option key={s} value={s}>{s}</option>)}
                                     </select>
@@ -584,7 +584,7 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                 <div>
                                     <label className="block text-xs text-[#BDD0E2] mb-1">ZIP</label>
                                     <input type="text" value={form.address_zip} onChange={e => updateForm('address_zip', e.target.value)}
-                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none"
+                                        className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none"
                                         placeholder="40202" maxLength={10} />
                                 </div>
                             </div>
@@ -594,7 +594,7 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                     <FileText className="w-3 h-3" /> Notes
                                 </label>
                                 <textarea value={form.notes} onChange={e => updateForm('notes', e.target.value)}
-                                    className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#2D53D3] focus:outline-none resize-none"
+                                    className="w-full px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none resize-none"
                                     rows={2} placeholder="Optional Notes About This Member..." />
                             </div>
                         </>
@@ -611,12 +611,12 @@ export default function AddMemberModal({ isOpen, onClose, onSubmit, venueId }) {
                                 {TIERS.map(tier => (
                                     <button key={tier.value} onClick={() => updateForm('membership_tier', tier.value)}
                                         className={`w-full p-4 rounded-xl border-2 text-left transition-all ${form.membership_tier === tier.value
-                                            ? 'border-[#2D53D3] bg-[#0C55C0]/5'
+                                            ? 'border-[#1054AE] bg-[#0C55C0]/5'
                                             : 'border-[#445E77] bg-[#040D18] hover:border-[#5A7590]'
                                             }`}>
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-3">
-                                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${form.membership_tier === tier.value ? 'border-[#2D53D3] bg-[#0C55C0]' : 'border-[#9FB3C8]'
+                                                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${form.membership_tier === tier.value ? 'border-[#1054AE] bg-[#0C55C0]' : 'border-[#9FB3C8]'
                                                     }`}>
                                                     {form.membership_tier === tier.value && <Check className="w-3 h-3 text-white" />}
                                                 </div>

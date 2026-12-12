@@ -22,7 +22,7 @@ export default function GroupCard({
   return (
     <div
       onClick={onClick}
-      className="cmd-panel p-4 hover:border-[#2D53D3] transition-colors cursor-pointer"
+      className="cmd-panel p-4 hover:border-[#1054AE] transition-colors cursor-pointer"
     >
       <div className="flex items-start justify-between mb-3">
         <div className="flex-1">
@@ -76,7 +76,7 @@ export default function GroupCard({
             {gameType}
           </span>
           {group.default_stakes && (
-            <span className="px-2 py-1 bg-[#2D53D3]/10 rounded text-xs font-medium text-[#F2F7FF]">
+            <span className="px-2 py-1 bg-[#1054AE]/10 rounded text-xs font-medium text-[#F2F7FF]">
               {group.default_stakes}
             </span>
           )}
@@ -95,7 +95,7 @@ export default function GroupCard({
         )}
 
         {group.my_membership?.status === 'pending' && (
-          <span className="px-3 py-1 bg-[#2D53D3]/10 text-[#F2F7FF] text-sm font-medium rounded-lg">
+          <span className="px-3 py-1 bg-[#1054AE]/10 text-[#F2F7FF] text-sm font-medium rounded-lg">
             Pending
           </span>
         )}
@@ -117,7 +117,7 @@ export function GroupCardCompact({ group, onClick }) {
       onClick={onClick}
       className="w-full flex items-center gap-3 p-3 rounded-lg hover:bg-[#0B1426] text-left transition-colors"
     >
-      <div className="w-12 h-12 rounded-lg bg-[#2D53D3]/10 flex items-center justify-center">
+      <div className="w-12 h-12 rounded-lg bg-[#1054AE]/10 flex items-center justify-center">
         <Users className="w-6 h-6 text-[#F2F7FF]" />
       </div>
       <div className="flex-1 min-w-0">

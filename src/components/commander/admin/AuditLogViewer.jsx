@@ -27,17 +27,17 @@ const ACTION_ICONS = {
 };
 
 const ACTION_COLORS = {
-  auth: '#2D53D3',
-  waitlist: '#2D53D3',
-  game: '#2D53D3',
+  auth: '#1054AE',
+  waitlist: '#1054AE',
+  game: '#1054AE',
   table: '#6B7280',
-  tournament: '#2D53D3',
-  player: '#2D53D3',
+  tournament: '#1054AE',
+  player: '#1054AE',
   promotion: '#EF4444',
-  comp: '#2D53D3',
-  settings: '#2D53D3',
+  comp: '#1054AE',
+  settings: '#1054AE',
   staff: '#F97316',
-  export: '#2D53D3',
+  export: '#1054AE',
   admin: '#DC2626'
 };
 

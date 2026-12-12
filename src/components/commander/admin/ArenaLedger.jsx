@@ -175,13 +175,13 @@ export default function ArenaLedger({ clubId, help = null }) {
               placeholder="Search Table Or User..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="bg-[#0f172a] border border-[#1e293b] text-white text-sm rounded-lg pl-9 pr-4 py-2 focus:ring-1 focus:ring-[#2D53D3] focus:border-[#2D53D3] outline-none w-full md:w-64 transition-all"
+              className="bg-[#0f172a] border border-[#1e293b] text-white text-sm rounded-lg pl-9 pr-4 py-2 focus:ring-1 focus:ring-[#1054AE] focus:border-[#1054AE] outline-none w-full md:w-64 transition-all"
             />
           </div>
           <select
             value={filterType}
             onChange={(e) => setFilterType(e.target.value)}
-            className="bg-[#0f172a] border border-[#1e293b] text-white text-sm rounded-lg px-3 py-2 outline-none focus:ring-1 focus:ring-[#2D53D3]"
+            className="bg-[#0f172a] border border-[#1e293b] text-white text-sm rounded-lg px-3 py-2 outline-none focus:ring-1 focus:ring-[#1054AE]"
           >
             <option value="ALL">All Events</option>
             <option value="TRANSACTIONS">Transactions Only</option>

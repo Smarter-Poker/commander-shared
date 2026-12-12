@@ -12,14 +12,14 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { SD_BLUE, SD_TEXT, isSdBlue, legibleText } from '../src/lib/commander/sdBlue.js';
 
-test('legibleText turns the Add Table blue into light text and keeps every other colour', () => {
-  assert.equal(SD_BLUE, '#2D53D3');
-  assert.equal(legibleText('#2D53D3'), SD_TEXT);
-  assert.equal(legibleText('#2d53d340'), SD_TEXT);
-  assert.equal(legibleText('rgba(45, 83, 211, 0.4)'), SD_TEXT);
+test('legibleText turns the Add Player blue into light text and keeps every other colour', () => {
+  assert.equal(SD_BLUE, '#1054AE');
+  assert.equal(legibleText('#1054AE'), SD_TEXT);
+  assert.equal(legibleText('#1054ae40'), SD_TEXT);
+  assert.equal(legibleText('rgba(16, 84, 174, 0.4)'), SD_TEXT);
   assert.equal(legibleText('#EF4444'), '#EF4444');
   assert.equal(legibleText(null), null);
-  assert.equal(isSdBlue('#101D51'), false);
+  assert.equal(isSdBlue('#0B3672'), false);
 });
 
 test('the shared Commander components use no baby blue', () => {
