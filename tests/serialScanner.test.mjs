@@ -324,3 +324,48 @@ test('createSharedSerialSession shares one port across surfaces and routes scans
     unsubPage();
     await session.dispose();
 });
+
+test('E-Seek NR0/NR1/ND no-read codes and TXPING ACK handshake work end-to-end', async () => {
+    const frames = [];
+    const acc = createScanStreamAccumulator({ onFrame: (f) => frames.push(f), idleMs: 20 });
+    acc.push('NR0\r');
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(frames.length, 1);
+    const diag = diagnoseRawScanPayload(frames[0]);
+    assert.equal(diag.isNoRead, true);
+    assert.match(diag.suggestion, /Barcode Slot Could Not Read/i);
+
+    const magDiag = diagnoseRawScanPayload('ND');
+    assert.equal(magDiag.isNoRead, true);
+    assert.match(magDiag.suggestion, /MagStripe/i);
+    acc.dispose();
+
+    // Ping handshake: host writes \x01<TXPING:>\x04 -> E-Seek replies ACK (0x06)
+    let readCtrl = null;
+    const written = [];
+    const pingPort = {
+        getInfo: () => ({ usbVendorId: 0x0403, usbProductId: 0x6001 }),
+        readable: null,
+        writable: {
+            getWriter: () => ({
+                write: async (bytes) => {
+                    written.push(new TextDecoder().decode(bytes));
+                    if (readCtrl) readCtrl.enqueue(new Uint8Array([0x06]));
+                },
+                releaseLock: () => {},
+            }),
+        },
+        open: async () => {
+            pingPort.readable = new ReadableStream({ start(c) { readCtrl = c; } });
+        },
+        close: async () => { pingPort.readable = null; },
+    };
+    const pingSerial = makeFakeSerial([pingPort], pingPort);
+    const scanner = createSerialScanner({ serial: pingSerial, idleMs: 20 });
+    await scanner.connect();
+    const res = await scanner.pingESeek(300);
+    assert.equal(res.ok, true);
+    assert.equal(res.ack, true);
+    assert.equal(written[0], '\x01<TXPING:>\x04');
+    await scanner.dispose();
+});
