@@ -106,12 +106,6 @@ function Field({ label, children }) {
         <div>
             <label className="block text-xs text-[#BDD0E2] mb-1 font-medium">{label}</label>
             {children}
-            {/* Direct ID Capture / Update Modal */}
-            <IdCaptureModal
-                isOpen={showIdCapture}
-                onClose={() => setShowIdCapture(false)}
-                onComplete={handleIdCaptureComplete}
-            />
         </div>
     );
 }
