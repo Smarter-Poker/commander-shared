@@ -1052,7 +1052,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
           touch-action: manipulation;
         }
         .cmd-approved-header__button:focus-visible {
-          outline: 3px solid #20a9ff;
+          outline: 3px solid #f2f7ff;
           outline-offset: -3px;
           box-shadow: 0 0 0 2px #000;
         }
