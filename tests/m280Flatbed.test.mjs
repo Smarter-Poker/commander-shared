@@ -13,6 +13,7 @@ import {
     parseM280Status,
     parseM280ImageInfo,
     decodeM280PixelsToRgba,
+    mergeFlatbedFaceResults,
     createM280FlatbedScanner,
     createSharedFlatbedSession,
 } from '../src/lib/idscan/m280Flatbed.mjs';
@@ -233,4 +234,48 @@ test('createSharedFlatbedSession routes physical button presses to highest-prior
 
     unsubPage();
     await shared.dispose();
+});
+
+test('mergeFlatbedFaceResults combines complementary right-zone PSM6 and full-card PSM3 OCR passes', () => {
+    const passRight = {
+        ok: true,
+        confidence: 70,
+        meta: { source: 'face', state: 'IL' },
+        fields: {
+            first_name: 'Daniel',
+            last_name: 'Smith',
+            date_of_birth: '1985-08-15',
+            address_street: '742 Evergreen Ter',
+            address_city: 'Springfield',
+            address_state: 'IL',
+            address_zip: '62701',
+        },
+    };
+    const passFull = {
+        ok: true,
+        confidence: 52,
+        meta: { source: 'face', issueDate: '2021-08-15' },
+        fields: {
+            date_of_birth: '1985-08-15',
+            id_number: 'S530-1658-5227',
+            id_expiry: '2029-08-15',
+            id_state: 'IL',
+        },
+    };
+    const merged = mergeFlatbedFaceResults(passRight, passFull);
+    assert.equal(merged.ok, true);
+    assert.equal(merged.fields.first_name, 'Daniel');
+    assert.equal(merged.fields.last_name, 'Smith');
+    assert.equal(merged.fields.date_of_birth, '1985-08-15');
+    assert.equal(merged.fields.id_number, 'S530-1658-5227');
+    assert.equal(merged.fields.id_expiry, '2029-08-15');
+    assert.equal(merged.fields.address_street, '742 Evergreen Ter');
+    assert.equal(merged.fields.address_city, 'Springfield');
+    assert.equal(merged.fields.address_zip, '62701');
+    assert.equal(merged.meta.issueDate, '2021-08-15');
+    assert.equal(merged.confidence, 100);
+
+    // Rejects insufficient identity when neither pass found DOB
+    const noDob = mergeFlatbedFaceResults({ ok: false, fields: { first_name: 'Daniel' }, confidence: 22 });
+    assert.equal(noDob.ok, false);
 });
