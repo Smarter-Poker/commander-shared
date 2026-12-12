@@ -267,8 +267,11 @@ test('the capture modal escapes its parent stacking context', () => {
 
 test('the member form supports connecting a USB Serial scanner via Web Serial', () => {
     const src = read(MODAL);
-    assert.match(src, /createSerialScanner/, 'AddMemberModal must wire Web Serial controller');
+    assert.match(src, /getSharedSerialScanner/, 'AddMemberModal must use the shared Web Serial session');
     assert.match(src, /Connect USB Scanner/, 'staff need a clear Connect USB Scanner button');
+    assert.match(src, /onUseHardwareScanner/, 'camera failure must offer one-click switch to hardware scanner');
+    const capture = read(CAPTURE);
+    assert.match(capture, /Use USB ID Scanner/, 'IdCaptureModal must offer switching to USB scanner when camera fails');
 });
 
 test('a scan can replace a field that is only sitting at its default', () => {

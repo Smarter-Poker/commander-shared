@@ -18,8 +18,10 @@ import {
     describeSerialPort,
     selectPreferredPort,
     classifySerialError,
+    diagnoseRawScanPayload,
     createScanStreamAccumulator,
     createSerialScanner,
+    createSharedSerialSession,
 } from '../src/lib/idscan/serialScanner.mjs';
 import { parseAamva } from '../src/lib/idscan/aamva.mjs';
 
@@ -245,4 +247,80 @@ test('reconnectAuthorized reconnects previously paired scanner without prompting
     assert.equal(scanner.getState().baudRate, 9600);
 
     await scanner.dispose();
+});
+
+test('diagnoseRawScanPayload flags wrong-baud garbled bytes without leaking raw text', () => {
+    const garbled = '\u00f8\u0080\u00fe\u00fc\u00e0\u00ff\u0081\u0099\u00aa\u00bb\u00cc\u00dd';
+    const d1 = diagnoseRawScanPayload(garbled);
+    assert.equal(d1.likelyBaudMismatch, true);
+    assert.equal(d1.byteLength, garbled.length);
+    assert.match(d1.suggestion, /Baud Rate/i);
+    assert.ok(!d1.suggestion.includes(garbled));
+
+    const cleanJunk = 'CMD-1996-MEMBER-CARD-CODE';
+    const d2 = diagnoseRawScanPayload(cleanJunk);
+    assert.equal(d2.likelyBaudMismatch, false);
+    assert.match(d2.suggestion, /Not Recognized As An ID/i);
+    assert.ok(!d2.suggestion.includes(cleanJunk));
+});
+
+test('createSharedSerialSession shares one port across surfaces and routes scans by priority', async () => {
+    let resolveSecond = null;
+    const secondChunk = new Promise((r) => { resolveSecond = r; });
+    const scan1 = '@\n\x1e\rANSI 636014080001DL00410099DLDAQFIRST1\nDCSDOE\nDACJANE\nDBB01011990\r\x03';
+    const scan2 = '@\n\x1e\rANSI 636014080001DL00410099DLDAQSECOND2\nDCSSMITH\nDACBOB\nDBB02021988\r\x03';
+
+    const port = makeFakePort({
+        usbVendorId: 0x0403,
+        usbProductId: 0x6001,
+        chunks: [scan1, () => secondChunk],
+    });
+    const serial = makeFakeSerial([port], port);
+    const session = createSharedSerialSession({ serial, idleMs: 20 });
+
+    const pagePayloads = [];
+    const modalPayloads = [];
+    const pageStatuses = [];
+    const modalStatuses = [];
+
+    // Page subscribes at priority 1, modal subscribes at priority 10.
+    const unsubPage = session.subscribe({
+        priority: 1,
+        onPayload: (p) => pagePayloads.push(p),
+        onStatusChange: (s) => pageStatuses.push(s.status),
+    });
+    const unsubModal = session.subscribe({
+        priority: 10,
+        onPayload: (p) => modalPayloads.push(p),
+        onStatusChange: (s) => modalStatuses.push(s.status),
+    });
+
+    await session.connect();
+    await new Promise((r) => setTimeout(r, 30));
+
+    // Scan 1 must go ONLY to the high-priority modal subscriber, not the page behind it.
+    assert.equal(modalPayloads.length, 1);
+    assert.equal(pagePayloads.length, 0);
+    assert.equal(parseAamva(modalPayloads[0]).fields.id_number, 'FIRST1');
+    assert.equal(session.getLastActivity().likelyBaudMismatch, false);
+
+    // Reconnecting while already connected reuses the open port cleanly (no Port Is Busy).
+    const reused = await session.reconnectAuthorized();
+    assert.equal(reused.ok, true);
+    assert.equal(reused.reused, true);
+
+    // Closing the modal unsubscribes it WITHOUT disconnecting the hardware port.
+    unsubModal();
+    assert.equal(session.getState().status, 'connected');
+    assert.equal(port.closedCount, 0);
+
+    // Scan 2 now routes to the Members page subscriber at priority 1.
+    resolveSecond(scan2);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(pagePayloads.length, 1);
+    assert.equal(parseAamva(pagePayloads[0]).fields.id_number, 'SECOND2');
+    assert.equal(modalPayloads.length, 1);
+
+    unsubPage();
+    await session.dispose();
 });
