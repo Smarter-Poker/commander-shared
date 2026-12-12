@@ -17,11 +17,11 @@ const ACTIVITY_ICONS = {
 
 const ACTIVITY_COLORS = {
   player_seated: 'text-[#F2F7FF] bg-[#0C55C0]/10',
-  player_joined: 'text-[#F2F7FF] bg-[#2D53D3]/10',
+  player_joined: 'text-[#F2F7FF] bg-[#1054AE]/10',
   player_removed: 'text-[#EF4444] bg-[#EF4444]/10',
   game_started: 'text-[#F2F7FF] bg-[#0C55C0]/10',
   game_closed: 'text-[#6B7280] bg-[#6B7280]/10',
-  player_called: 'text-[#F2F7FF] bg-[#2D53D3]/10',
+  player_called: 'text-[#F2F7FF] bg-[#1054AE]/10',
   default: 'text-[#6B7280] bg-[#6B7280]/10'
 };
 

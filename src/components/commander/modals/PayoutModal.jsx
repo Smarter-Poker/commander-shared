@@ -197,7 +197,7 @@ export default function PayoutModal({
                 ${prizePool.toLocaleString()}
               </p>
             </div>
-            <div className="p-4 bg-[#2D53D3]/10 rounded-lg">
+            <div className="p-4 bg-[#1054AE]/10 rounded-lg">
               <p className="text-sm text-[#9FB3C8]">Entries</p>
               <p className="text-2xl font-bold text-[#F2F7FF]">
                 {entries.length || tournament.current_entries || 0}
@@ -219,7 +219,7 @@ export default function PayoutModal({
                     setCustomPayouts({});
                   }}
                   className={`w-10 h-10 rounded-lg font-medium transition-colors ${payingPlaces === num
-                    ? 'bg-[#2D53D3] text-white'
+                    ? 'bg-[#1054AE] text-white'
                     : 'bg-[#0D192E] text-white hover:bg-[#132240]'
                     }`}
                 >

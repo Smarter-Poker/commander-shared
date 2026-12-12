@@ -179,7 +179,7 @@ export default function BlindStructureEditor({
                         <button
                             type="button"
                             onClick={handleApplyBba}
-                            className="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#2D53D3]/15 text-[#F2F7FF] border border-[#2D53D3]/40 hover:bg-[#2D53D3]/25 transition-colors flex items-center gap-1.5"
+                            className="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#1054AE]/15 text-[#F2F7FF] border border-[#1054AE]/40 hover:bg-[#1054AE]/25 transition-colors flex items-center gap-1.5"
                             title="Set Ante Equal To Big Blind On All Levels"
                         >
                             <ShieldCheck className="w-3.5 h-3.5" />
@@ -188,7 +188,7 @@ export default function BlindStructureEditor({
                         <button
                             type="button"
                             onClick={handleAutoExtendFive}
-                            className="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#2D53D3]/20 text-[#F2F7FF] border border-[#2D53D3]/50 hover:bg-[#2D53D3]/30 transition-colors flex items-center gap-1.5"
+                            className="px-2.5 py-1.5 rounded-md text-xs font-semibold bg-[#1054AE]/20 text-[#F2F7FF] border border-[#1054AE]/50 hover:bg-[#1054AE]/30 transition-colors flex items-center gap-1.5"
                             title="Append 5 Standard TDA Blind Levels"
                         >
                             <Sparkles className="w-3.5 h-3.5" />
@@ -205,7 +205,7 @@ export default function BlindStructureEditor({
                                 key={m}
                                 type="button"
                                 onClick={() => handleScaleDuration(m)}
-                                className="px-2 py-1 rounded text-xs font-medium bg-[#0A1829] text-[#A9BDD1] border border-[#1E3A5F] hover:border-[#2D53D3] hover:text-[#F2F7FF] transition-colors"
+                                className="px-2 py-1 rounded text-xs font-medium bg-[#0A1829] text-[#A9BDD1] border border-[#1E3A5F] hover:border-[#1054AE] hover:text-[#F2F7FF] transition-colors"
                             >
                                 {m}m
                             </button>
@@ -263,7 +263,7 @@ export default function BlindStructureEditor({
                                                     </>
                                                 )}
                                                 {readOnly && item.color_up && (
-                                                    <span className="px-1.5 py-0.5 rounded bg-[#2D53D3]/15 text-[#F2F7FF] text-[11px] font-medium">
+                                                    <span className="px-1.5 py-0.5 rounded bg-[#1054AE]/15 text-[#F2F7FF] text-[11px] font-medium">
                                                         Color Up {item.color_up >= 1000 ? `${item.color_up / 1000}K` : item.color_up}
                                                     </span>
                                                 )}
@@ -332,7 +332,7 @@ export default function BlindStructureEditor({
                                             <span>{item.level}</span>
                                             {isLateRegBoundary && (
                                                 <span
-                                                    className="px-1 py-0.5 rounded bg-[#2D53D3]/15 text-[#F2F7FF] text-[10px] font-sans font-semibold"
+                                                    className="px-1 py-0.5 rounded bg-[#1054AE]/15 text-[#F2F7FF] text-[10px] font-sans font-semibold"
                                                     title="Last Level Of Late Registration"
                                                 >
                                                     LR
@@ -416,7 +416,7 @@ export default function BlindStructureEditor({
                                                 <button
                                                     type="button"
                                                     onClick={() => addBreak(idx)}
-                                                    className="p-1 hover:bg-[#2D53D3]/20 rounded transition-colors"
+                                                    className="p-1 hover:bg-[#1054AE]/20 rounded transition-colors"
                                                     title="Insert Break After"
                                                 >
                                                     <Coffee className="w-3.5 h-3.5 text-[#F2F7FF]" />
@@ -445,7 +445,7 @@ export default function BlindStructureEditor({
                     <button
                         type="button"
                         onClick={addLevel}
-                        className="py-2 border border-dashed border-[#1E3A5F] rounded-lg text-sm text-[#9FB3C8] hover:text-[#F2F7FF] hover:border-[#2D53D3] transition-colors flex items-center justify-center gap-2"
+                        className="py-2 border border-dashed border-[#1E3A5F] rounded-lg text-sm text-[#9FB3C8] hover:text-[#F2F7FF] hover:border-[#1054AE] transition-colors flex items-center justify-center gap-2"
                     >
                         <Plus className="w-4 h-4" />
                         Add Next Level
@@ -453,7 +453,7 @@ export default function BlindStructureEditor({
                     <button
                         type="button"
                         onClick={handleAutoExtendFive}
-                        className="py-2 border border-dashed border-[#1E3A5F] rounded-lg text-sm text-[#F2F7FF] hover:text-[#F2F7FF] hover:border-[#2D53D3] transition-colors flex items-center justify-center gap-2"
+                        className="py-2 border border-dashed border-[#1E3A5F] rounded-lg text-sm text-[#F2F7FF] hover:text-[#F2F7FF] hover:border-[#1054AE] transition-colors flex items-center justify-center gap-2"
                     >
                         <Layers className="w-4 h-4" />
                         Extend +5 Levels

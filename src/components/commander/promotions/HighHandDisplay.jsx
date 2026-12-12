@@ -418,7 +418,7 @@ export default function HighHandDisplay({
                   <div
                     className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold text-white"
                     style={{
-                      backgroundColor: index === 0 ? '#2D53D3' :
+                      backgroundColor: index === 0 ? '#1054AE' :
                         index === 1 ? '#9CA3AF' :
                         index === 2 ? '#0E7490' : '#445E77'
                     }}

@@ -139,7 +139,7 @@ export default function GameCalendar({
             </h3>
             <button
               onClick={goToToday}
-              className="px-3 py-1 rounded text-xs font-medium text-[#F2F7FF] border border-[#2D53D3]/30 hover:bg-[#2D53D3]/10 transition-colors"
+              className="px-3 py-1 rounded text-xs font-medium text-[#F2F7FF] border border-[#1054AE]/30 hover:bg-[#1054AE]/10 transition-colors"
             >
               Today
             </button>
@@ -179,9 +179,9 @@ export default function GameCalendar({
                   !item.isCurrentMonth
                     ? 'text-[#8FA6BE]/50'
                     : isSelected
-                    ? 'bg-[#2D53D3] text-white'
+                    ? 'bg-[#1054AE] text-white'
                     : isToday
-                    ? 'bg-[#2D53D3]/20 text-[#F2F7FF]'
+                    ? 'bg-[#1054AE]/20 text-[#F2F7FF]'
                     : 'text-white hover:bg-[#132240]'
                 }`}
               >
@@ -189,7 +189,7 @@ export default function GameCalendar({
                 {hasEvents && !isSelected && (
                   <span
                     className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full"
-                    style={{ backgroundColor: '#2D53D3' }}
+                    style={{ backgroundColor: '#1054AE' }}
                   />
                 )}
                 {hasEvents && isSelected && (
@@ -225,12 +225,12 @@ export default function GameCalendar({
                 <button
                   key={event.id}
                   onClick={() => onSelectEvent?.(event)}
-                  className="w-full cmd-panel p-4 text-left hover:ring-1 hover:ring-[#2D53D3]/30 transition-all"
+                  className="w-full cmd-panel p-4 text-left hover:ring-1 hover:ring-[#1054AE]/30 transition-all"
                 >
                   <div className="flex items-start gap-3">
                     <div
                       className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0"
-                      style={{ backgroundColor: '#2D53D320' }}
+                      style={{ backgroundColor: '#1054AE20' }}
                     >
                       <Calendar size={18} className="text-[#F2F7FF]" />
                     </div>
@@ -266,8 +266,8 @@ export default function GameCalendar({
                     <span
                       className="px-2 py-0.5 rounded text-xs font-medium flex-shrink-0"
                       style={{
-                        backgroundColor: event.status === 'confirmed' ? '#2D53D320' :
-                          event.status === 'cancelled' ? '#EF444420' : '#2D53D320',
+                        backgroundColor: event.status === 'confirmed' ? '#1054AE20' :
+                          event.status === 'cancelled' ? '#EF444420' : '#1054AE20',
                         color: event.status === 'confirmed' ? '#F2F7FF' :
                           event.status === 'cancelled' ? '#EF4444' : '#F2F7FF'
                       }}

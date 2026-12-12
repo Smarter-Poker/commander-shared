@@ -753,7 +753,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         }
         .cmd-menu-item.active {
           color: #F2F7FF;
-          background: rgba(45,83,211,0.05);
+          background: rgba(16, 84, 174,0.05);
         }
         .cmd-menu-item.locked {
           color: #555;
@@ -791,8 +791,8 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
           font-size: 11px;
           font-weight: 600;
           color: #F2F7FF;
-          background: rgba(45,83,211,0.08);
-          border: 2px solid rgba(45,83,211,0.2);
+          background: rgba(16, 84, 174,0.08);
+          border: 2px solid rgba(16, 84, 174,0.2);
           text-align: center;
           letter-spacing: 0.5px;
           text-transform: uppercase;
@@ -822,11 +822,11 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         .cmd-override-bar {
           display: flex; align-items: center; justify-content: space-between; gap: 12px;
           flex-wrap: wrap; margin: 8px 16px 0; padding: 10px 14px; border-radius: 12px;
-          background: #0C2A4A; border: 1px solid #2D53D3; color: #F2F7FF;
+          background: #0C2A4A; border: 1px solid #1054AE; color: #F2F7FF;
           font-size: 13px; font-weight: 700;
         }
         .cmd-override-end {
-          min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid #2D53D3;
+          min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid #1054AE;
           background: #040D18; color: #F2F7FF; font-weight: 700; font-size: 13px; cursor: pointer;
         }
         .cmd-plan-lock { display: flex; justify-content: center; padding: 32px 16px 48px; }
@@ -902,7 +902,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
           transition: border-color 0.2s;
         }
         .cmd-pin-gate-input:focus {
-          border-color: #2D53D3;
+          border-color: #1054AE;
         }
         .cmd-pin-gate-input::placeholder {
           color: #444;
@@ -921,7 +921,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
           padding: 12px;
           border-radius: 10px;
           border: none;
-          background: linear-gradient(180deg, #3B71E5 0%, #2D53D3 45%, #101D51 100%);
+          background: linear-gradient(180deg, #3C82E0 0%, #1054AE 45%, #0B3672 100%);
           color: #FFFFFF;
           font-size: 14px;
           font-weight: 700;
@@ -1215,8 +1215,8 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         {/* ── SESSION EXPIRY WARNING BANNER ── */}
         {sessionExpiring && !isOffline && (
           <div style={{
-            background: 'linear-gradient(90deg, #2D53D322, #EF444422)',
-            borderBottom: '1px solid #2D53D344',
+            background: 'linear-gradient(90deg, #1054AE22, #EF444422)',
+            borderBottom: '1px solid #1054AE44',
             padding: '8px 16px',
             display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between',
           }}>
@@ -1356,7 +1356,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               border: '2px solid rgba(255,255,255,0.12)'
             }}>
               {/* Header icon */}
-              <div style={{ width: 56, height: 56, borderRadius: 14, background: 'linear-gradient(135deg, #2D53D3, #2D53D3)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+              <div style={{ width: 56, height: 56, borderRadius: 14, background: 'linear-gradient(135deg, #1054AE, #1054AE)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2">
                   <rect x="2" y="3" width="20" height="18" rx="2" />
                   <path d="M8 21V3" />
@@ -1370,9 +1370,9 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <button onClick={() => { dismissClubPagePopup(); window.location.href = '/hub/social-media?createPage=true'; }} style={{
                   padding: '12px 24px', borderRadius: 10, border: 'none',
-                  background: 'linear-gradient(135deg, #2D53D3, #2D53D3)', color: '#fff',
+                  background: 'linear-gradient(135deg, #1054AE, #1054AE)', color: '#fff',
                   fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'Inter, sans-serif',
-                  boxShadow: '0 4px 16px rgba(45, 83, 211,0.4)'
+                  boxShadow: '0 4px 16px rgba(16, 84, 174,0.4)'
                 }}>Create Club Page</button>
                 <button onClick={dismissClubPagePopup} style={{
                   padding: '10px 20px', borderRadius: 10, border: '2px solid rgba(255,255,255,0.15)',

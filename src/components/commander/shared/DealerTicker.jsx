@@ -11,7 +11,7 @@
  *   - Custom ticker messages from venue settings
  * 
  * Props:
- *   accentColor: string (hex) - ticker text color (default: #2D53D3)
+ *   accentColor: string (hex) - ticker text color (default: #1054AE)
  *   bgColor: string (hex) - background color (default: transparent)
  *   fontSize: number - font size in px (default: 18)
  *   borderColor: string - top border color (default: #333)
@@ -54,7 +54,7 @@ function minutesSince(dateStr) {
 }
 
 export default function DealerTicker({
-    accentColor = '#2D53D3',
+    accentColor = '#1054AE',
     bgColor = 'transparent',
     fontSize = 18,
     borderColor = '#333',

@@ -192,7 +192,7 @@ export default function CreateGameForm({
                 onClick={() => updateField('visibility', opt.value)}
                 className={`w-full flex items-center gap-3 p-3 rounded-lg border transition-colors text-left ${
                   formData.visibility === opt.value
-                    ? 'border-[#2D53D3] bg-[#2D53D3]/10'
+                    ? 'border-[#1054AE] bg-[#1054AE]/10'
                     : 'border-[#445E77] hover:border-[#9FB3C8]'
                 }`}
               >

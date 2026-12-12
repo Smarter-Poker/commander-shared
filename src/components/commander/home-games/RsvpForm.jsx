@@ -65,8 +65,8 @@ export default function RsvpForm({
             onClick={() => setResponse('yes')}
             className={`flex-1 py-3 rounded-lg border-2 font-medium transition-colors flex items-center justify-center gap-2 ${
               response === 'yes'
-                ? 'border-[#2D53D3] bg-[#0C55C0]/10 text-[#F2F7FF]'
-                : 'border-[#445E77] text-[#9FB3C8] hover:border-[#2D53D3]'
+                ? 'border-[#1054AE] bg-[#0C55C0]/10 text-[#F2F7FF]'
+                : 'border-[#445E77] text-[#9FB3C8] hover:border-[#1054AE]'
             }`}
           >
             <Check className="w-5 h-5" />
@@ -77,8 +77,8 @@ export default function RsvpForm({
             onClick={() => setResponse('maybe')}
             className={`flex-1 py-3 rounded-lg border-2 font-medium transition-colors flex items-center justify-center gap-2 ${
               response === 'maybe'
-                ? 'border-[#2D53D3] bg-[#2D53D3]/10 text-[#F2F7FF]'
-                : 'border-[#445E77] text-[#9FB3C8] hover:border-[#2D53D3]'
+                ? 'border-[#1054AE] bg-[#1054AE]/10 text-[#F2F7FF]'
+                : 'border-[#445E77] text-[#9FB3C8] hover:border-[#1054AE]'
             }`}
           >
             <HelpCircle className="w-5 h-5" />
@@ -101,7 +101,7 @@ export default function RsvpForm({
 
       {/* Capacity warning */}
       {willBeWaitlisted && (
-        <div className="p-3 bg-[#2D53D3]/10 border border-[#2D53D3] rounded-lg">
+        <div className="p-3 bg-[#1054AE]/10 border border-[#1054AE] rounded-lg">
           <p className="text-sm text-[#F2F7FF]">
             This Event Is Full. You Will Be Added To The Waitlist.
           </p>

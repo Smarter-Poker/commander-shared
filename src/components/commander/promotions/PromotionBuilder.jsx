@@ -164,7 +164,7 @@ export default function PromotionBuilder({
                   onClick={() => i < step && setStep(i)}
                   disabled={i > step}
                   className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${isActive
-                    ? 'bg-[#2D53D3]/20 text-[#F2F7FF]'
+                    ? 'bg-[#1054AE]/20 text-[#F2F7FF]'
                     : isDone
                       ? 'text-[#F2F7FF] hover:bg-[#132240]'
                       : 'text-[#8FA6BE]'
@@ -195,7 +195,7 @@ export default function PromotionBuilder({
               <h3 className="text-lg font-semibold text-white">Choose Promotion Type</h3>
               <button
                 onClick={() => setUseTemplate(!useTemplate)}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${useTemplate ? 'border-[#2D53D3] bg-[#2D53D3]/10 text-[#F2F7FF]' : 'border-[#445E77] text-[#9FB3C8]'
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${useTemplate ? 'border-[#1054AE] bg-[#1054AE]/10 text-[#F2F7FF]' : 'border-[#445E77] text-[#9FB3C8]'
                   }`}
               >
                 <Sparkles size={14} />
@@ -236,7 +236,7 @@ export default function PromotionBuilder({
                       }
                     }}
                     className={`p-4 rounded-lg border text-left transition-colors ${isSelected
-                      ? 'border-[#2D53D3] bg-[#2D53D3]/10'
+                      ? 'border-[#1054AE] bg-[#1054AE]/10'
                       : 'border-[#445E77] hover:border-[#9FB3C8]'
                       }`}
                   >
@@ -286,7 +286,7 @@ export default function PromotionBuilder({
                     key={opt.value}
                     onClick={() => toggleGameType(opt.value)}
                     className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${formData.game_types.includes(opt.value)
-                      ? 'border-[#2D53D3] bg-[#2D53D3]/10 text-[#F2F7FF]'
+                      ? 'border-[#1054AE] bg-[#1054AE]/10 text-[#F2F7FF]'
                       : 'border-[#445E77] text-[#9FB3C8] hover:border-[#9FB3C8]'
                       }`}
                   >
@@ -354,7 +354,7 @@ export default function PromotionBuilder({
                     key={opt.value}
                     onClick={() => updateField('prize_type', opt.value)}
                     className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${formData.prize_type === opt.value
-                      ? 'border-[#2D53D3] bg-[#2D53D3]/10 text-[#F2F7FF]'
+                      ? 'border-[#1054AE] bg-[#1054AE]/10 text-[#F2F7FF]'
                       : 'border-[#445E77] text-[#9FB3C8] hover:border-[#9FB3C8]'
                       }`}
                   >
@@ -485,7 +485,7 @@ export default function PromotionBuilder({
                       key={day}
                       onClick={() => toggleDay(i)}
                       className={`w-10 h-10 rounded-lg text-xs font-medium border transition-colors ${formData.recurring_days.includes(i)
-                        ? 'border-[#2D53D3] bg-[#2D53D3]/10 text-[#F2F7FF]'
+                        ? 'border-[#1054AE] bg-[#1054AE]/10 text-[#F2F7FF]'
                         : 'border-[#445E77] text-[#9FB3C8] hover:border-[#9FB3C8]'
                         }`}
                     >
@@ -607,7 +607,7 @@ export default function PromotionBuilder({
             onClick={handleSubmit}
             disabled={isLoading || !canProceed()}
             className="flex items-center gap-2 px-6 h-12 rounded-xl font-medium text-white disabled:opacity-50"
-            style={{ backgroundColor: '#2D53D3' }}
+            style={{ backgroundColor: '#1054AE' }}
           >
             <Check size={18} />
             {isLoading ? 'Creating...' : 'Create Promotion'}

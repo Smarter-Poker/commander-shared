@@ -41,7 +41,7 @@ export default function GameGrid({ games = [], onGameSelect, onOpenGame }) {
 
 function GameCard({ game, onClick }) {
   const statusColors = {
-    waiting: 'bg-[#2D53D3] text-white',
+    waiting: 'bg-[#1054AE] text-white',
     running: 'bg-[#0C55C0] text-white',
     breaking: 'bg-[#6B7280] text-white',
     closed: 'bg-[#EF4444] text-white'
@@ -54,7 +54,7 @@ function GameCard({ game, onClick }) {
   return (
     <button
       onClick={onClick}
-      className="cmd-panel p-4 text-left hover:border-[#2D53D3] hover:shadow-md transition-all min-h-[44px] w-full"
+      className="cmd-panel p-4 text-left hover:border-[#1054AE] hover:shadow-md transition-all min-h-[44px] w-full"
     >
       <div className="flex items-start justify-between mb-3">
         <div>
@@ -90,7 +90,7 @@ function GameCard({ game, onClick }) {
 
       <div className="mt-3 h-2 bg-[#445E77] rounded-full overflow-hidden">
         <div
-          className="h-full bg-[#2D53D3] transition-all"
+          className="h-full bg-[#1054AE] transition-all"
           style={{ width: `${seatPercentage}%` }}
         />
       </div>

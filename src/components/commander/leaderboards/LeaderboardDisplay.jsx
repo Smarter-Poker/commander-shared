@@ -9,9 +9,9 @@ import { formatDateKey, isDateKey } from '../../../lib/commander/businessDate';
 import { legibleText } from '../../../lib/commander/sdBlue';
 
 const RANK_STYLES = {
-  1: { bg: '#2D53D3', text: '#F2F7FF', icon: '#F2F7FF' },
+  1: { bg: '#1054AE', text: '#F2F7FF', icon: '#F2F7FF' },
   2: { bg: '#E5E7EB', text: '#374151', icon: '#9CA3AF' },
-  3: { bg: '#101D51', text: '#F2F7FF', icon: '#BDD0E2' }
+  3: { bg: '#0B3672', text: '#F2F7FF', icon: '#BDD0E2' }
 };
 
 function LeaderboardDisplay({
@@ -39,8 +39,8 @@ function LeaderboardDisplay({
 
   const getStatusColor = (status) => {
     switch (status) {
-      case 'active': return '#2D53D3';
-      case 'upcoming': return '#2D53D3';
+      case 'active': return '#1054AE';
+      case 'upcoming': return '#1054AE';
       case 'completed': return '#6B7280';
       default: return '#6B7280';
     }
@@ -67,7 +67,7 @@ function LeaderboardDisplay({
   if (compact) {
     return (
       <div
-        className="cmd-panel p-4 cursor-pointer hover:border-[#2D53D3] transition-colors"
+        className="cmd-panel p-4 cursor-pointer hover:border-[#1054AE] transition-colors"
         onClick={() => onViewDetails?.(leaderboard)}
       >
         <div className="flex items-center justify-between">
@@ -155,9 +155,9 @@ function LeaderboardDisplay({
 
       {/* User's Position (if logged in and participating) */}
       {userEntry && (
-        <div className="px-4 py-3 flex items-center justify-between bg-[#2D53D3]/10">
+        <div className="px-4 py-3 flex items-center justify-between bg-[#1054AE]/10">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full flex items-center justify-center font-bold bg-[#2D53D3] text-white">
+            <div className="w-8 h-8 rounded-full flex items-center justify-center font-bold bg-[#1054AE] text-white">
               {userEntry.rank || '-'}
             </div>
             <span className="text-white font-medium">Your Position</span>
@@ -181,7 +181,7 @@ function LeaderboardDisplay({
               <div
                 key={entry.id}
                 className={`px-4 py-3 flex items-center justify-between ${
-                  isCurrentUser ? 'bg-[#2D53D3]/10' : ''
+                  isCurrentUser ? 'bg-[#1054AE]/10' : ''
                 }`}
               >
                 <div className="flex items-center gap-3">
