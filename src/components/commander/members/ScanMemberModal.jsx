@@ -388,7 +388,7 @@ export default function ScanMemberModal({
                                         value={manualCode}
                                         onChange={e => setManualCode(e.target.value)}
                                         className="flex-1 px-3 py-2.5 bg-[#132A42] border border-[#5A7590] rounded-lg text-[#F2F7FF] text-sm focus:border-[#1054AE] focus:outline-none"
-                                        placeholder="CMD-1996-abc12345 Or Member #"
+                                        placeholder="CMD-1996-ABC12345 Or Member #"
                                         onKeyDown={e => e.key === 'Enter' && lookupMember(manualCode.trim())}
                                     />
                                     <button type="button" onClick={() => lookupMember(manualCode.trim())} className="px-4 py-2.5 bg-[#0C55C0] text-white rounded-lg text-sm font-medium">Look Up</button>
