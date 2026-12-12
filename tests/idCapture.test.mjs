@@ -256,11 +256,19 @@ test('the capture modal escapes its parent stacking context', () => {
     // and therefore a stacking context: z-[60] here only ever means "within
     // 50". The same shape of bug hid the receipt scanner's close button behind
     // the World Hub header on production, where raising the z-index twice
-    // fixed nothing.
+    // fixed nothing. Escaping the context and painting above SatinDialog (99999)
+    // and StandaloneGlobalHeader (1100) keeps Scan ID visible on every origin.
     const src = read(CAPTURE);
     assert.match(src, /import \{ createPortal \} from 'react-dom';/, 'the modal must be portalled');
     assert.match(src, /createPortal\(tree, document\.body\)/, 'onto document.body');
     assert.match(src, /typeof document === 'undefined' \? tree : createPortal/, 'server-render safe');
+    assert.match(src, /zIndex:\s*100000/, 'must paint above SatinDialog scrims (99999) and global headers');
+});
+
+test('the member form supports connecting a USB Serial scanner via Web Serial', () => {
+    const src = read(MODAL);
+    assert.match(src, /createSerialScanner/, 'AddMemberModal must wire Web Serial controller');
+    assert.match(src, /Connect USB Scanner/, 'staff need a clear Connect USB Scanner button');
 });
 
 test('a scan can replace a field that is only sitting at its default', () => {
@@ -310,7 +318,7 @@ test('nothing is imported or exported that nobody uses', () => {
 
 test('scanner surfaces carry no emoji, per the commander rule', () => {
     const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
-    for (const rel of [CAPTURE, MODAL, PDF417, 'src/lib/idscan/aamva.mjs']) {
+    for (const rel of [CAPTURE, MODAL, PDF417, 'src/lib/idscan/aamva.mjs', 'src/lib/idscan/serialScanner.mjs']) {
         assert.ok(!emoji.test(read(rel)), `${rel} contains an emoji`);
     }
 });

@@ -265,3 +265,55 @@ test('an expired document is detected', () => {
     assert.equal(isExpired('2030-01-01', new Date('2026-09-08T12:00:00')), false);
     assert.equal(isExpired(null), false, 'no expiry on the card is not an expired card');
 });
+
+// ---------------------------------------------------------------------------
+// SERIAL FRAMING & AAMVA MAGNETIC STRIPE (E-SEEK M280 / USB-COM READERS)
+// ---------------------------------------------------------------------------
+
+test('serial STX/ETX control framing and long status prefixes before ANSI still parse', () => {
+    const framed = `\x02M280V2_OK_FRAME_PREFIX_001:${CALIFORNIA}\x03\x04`;
+    assert.equal(looksLikeAamva(framed), true);
+    const r = parseAamva(framed);
+    assert.equal(r.ok, true);
+    assert.equal(r.fields.first_name, 'John');
+    assert.equal(r.fields.last_name, 'Public');
+    assert.equal(r.fields.id_number, 'I1234562');
+    assert.equal(r.fields.date_of_birth, '1985-03-15');
+});
+
+test('AAMVA magnetic stripe Tracks 1, 2 and 3 parse into member fields', () => {
+    const swipe = '%CAANYTOWN^PUBLIC$JOHN$QUINCY^1234 MAIN ST?;63601412345678=300319850315?%01902100000  ?';
+    assert.equal(looksLikeAamva(swipe), true);
+    const r = parseAamva(swipe);
+    assert.equal(r.ok, true);
+    assert.equal(r.meta.format, 'magstripe');
+    assert.equal(r.meta.iin, '636014');
+    assert.equal(r.fields.first_name, 'John');
+    assert.equal(r.fields.last_name, 'Public');
+    assert.equal(r.fields.middle_name, 'Quincy');
+    assert.equal(r.fields.date_of_birth, '1985-03-15');
+    assert.equal(r.fields.id_number, '12345678');
+    assert.equal(r.fields.id_state, 'CA');
+    assert.equal(r.fields.id_expiry, '2030-03-31');
+    assert.equal(r.fields.address_street, '1234 Main St');
+    assert.equal(r.fields.address_city, 'Anytown');
+    assert.equal(r.fields.address_zip, '90210');
+});
+
+test('AAMVA magnetic stripe birthday expiry (MM=77) and non-expiring (MM=99) are handled cleanly', () => {
+    const bdayExp = '%TXAUSTIN^DOE$JANE^500 CONGRESS AVE?;63601598765432=317719900615?';
+    const r1 = parseAamva(bdayExp);
+    assert.equal(r1.ok, true);
+    assert.equal(r1.fields.id_expiry, '2031-06-15');
+
+    const nonExp = '%TXAUSTIN^DOE$JANE^500 CONGRESS AVE?;63601598765432=319919900615?';
+    const r2 = parseAamva(nonExp);
+    assert.equal(r2.ok, true);
+    assert.ok(!('id_expiry' in r2.fields), 'non-expiring card must omit expiry date');
+});
+
+test('payment / credit card magnetic stripes are strictly rejected as IDs', () => {
+    const visa = '%B4111111111111111^DOE/JOHN^28051010000000000000?;4111111111111111=2805101123456789?';
+    assert.equal(looksLikeAamva(visa), false);
+    assert.equal(parseAamva(visa).ok, false);
+});
