@@ -10,7 +10,7 @@
  *   children    - page content
  *   renderGlobalHeader - optional renderer receiving { profileAvatar, onOpenMenu }
  */
-import { lazy, Suspense, useState, useEffect, useLayoutEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import { X, Users, Clock, Layout, Map, Bell, Trophy,
@@ -22,8 +22,7 @@ import PageHeaderSlot from './PageHeaderSlot';
 import FloorCallAlert from './FloorCallAlert';
 import { canAccessRoute, getTierConfig, getMinimumTier, hasFeature, NAV_ROUTE_FEATURES } from '../../../lib/commander/tierConfig';
 import { saveStaffOverride, readStaffOverride, clearStaffOverride } from '../../../lib/commander/staffOverride';
-import { canRoleAccessRoute, sensitiveRootFor } from '../../../lib/commander/roleAccess';
-import { resolveRouteGate, SECURITY_GATE_STORAGE_KEY } from '../../../lib/commander/routeGate';
+import { canRoleAccessRoute, isSensitiveRoute, sensitiveRootFor } from '../../../lib/commander/roleAccess';
 import { pinGateOutcome } from '../../../lib/commander/pinGateResponse';
 import useClubBranding from '../../../lib/commander/useClubBranding';
 import { supabase } from '../../../lib/supabase';
@@ -32,10 +31,8 @@ import CommanderEffectsProvider from './CommanderEffectsProvider';
 import PushNotificationProvider from './PushNotificationProvider';
 import useBusBridge from '../../../lib/commander/useBusBridge';
 import dynamic from 'next/dynamic';
-import { refreshStaffSession, isStaffSessionHealthy, readAccessToken } from '../../../lib/commander/staffSession';
+import { refreshStaffSession, isStaffSessionHealthy } from '../../../lib/commander/staffSession';
 import { ClubButtonsSurface, ClubButton, ClubIconButton, ClubNavItem } from '../../club-buttons/ClubButtons';
-
-const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 const AccountSwitcher = dynamic(() => import('./AccountSwitcher'));
 
@@ -156,12 +153,8 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
   const [override, setOverride] = useState(null);
 
   // ── PIN SECURITY GATE STATE ──
-  // 'checking' on SSR + initial pre-check render hides BOTH the PIN gate modal
-  // (preventing it from flashing on every page when Security Gate is off or on
-  // non-sensitive/unlocked routes) AND page children (fail-closed).
-  const [gateStatus, setGateStatus] = useState('checking');
+  const [routeBlocked, setRouteBlocked] = useState(true); // Default BLOCKED until verified
   const [staffLoaded, setStaffLoaded] = useState(false);
-  const [gateSyncTick, setGateSyncTick] = useState(0);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
   const [pinLoading, setPinLoading] = useState(false);
@@ -245,7 +238,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     };
   }, []);
 
-  useIsomorphicLayoutEffect(() => {
+  useEffect(() => {
     try {
       const stored = localStorage.getItem('commander_staff');
       if (stored) setStaff(JSON.parse(stored));
@@ -279,122 +272,68 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     } catch (e) { console.warn('[App] Handled exception:', e); }
   }, []);
 
-  // Keep Security Gate state synchronized across browser tabs when toggled in Settings.
-  useEffect(() => {
-    const onStorage = (e) => {
-      if (!e || e.key === null || e.key === SECURITY_GATE_STORAGE_KEY || e.key === 'commander_staff') {
-        if (e?.key === 'commander_staff' || e?.key === null) {
-          try {
-            const stored = localStorage.getItem('commander_staff');
-            setStaff(stored ? JSON.parse(stored) : null);
-          } catch (_) { /* ignore */ }
-        }
-        setGateSyncTick((n) => n + 1);
-      }
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
-
   // ── ROUTE GUARD: Check if staff role can access this page ──
-  // Runs in useIsomorphicLayoutEffect so mount and client-side navigations
-  // settle synchronously BEFORE browser paint (zero PIN-gate flash).
-  useIsomorphicLayoutEffect(() => {
-    if (!staffLoaded) return undefined; // Wait until localStorage read completes
+  useEffect(() => {
+    if (!staffLoaded) return; // Wait until localStorage read completes
     // Strip the query AND the fragment. Until 2026-12-11 only the query was
     // stripped, so '/commander/settings#x' matched no sensitive route and the
     // PIN gate never asked: any gated page opened by adding a hash.
     const path = router.asPath.split(/[?#]/)[0];
+    // Skip guard for dashboard, login, index
+    if (path === '/commander/dashboard' || path === '/commander/login' || path === '/commander') {
+      setRouteBlocked(false);
+      return;
+    }
+    // If no staff session exists, block and require PIN
+    if (!staff || !staff.role) {
+      setRouteBlocked(true);
+      setPinInput('');
+      setPinError('');
+      return;
+    }
+    const role = staff.role;
+    const hasAccess = canRoleAccessRoute(role, path);
     const sensitiveRoot = sensitiveRootFor(path);
     const liveOverride = readStaffOverride(path);
     setOverride(liveOverride);
     // A role that cannot open this page on its own is only let in while a
     // manager override for this page is live; the old sessionStorage flag
     // alone let the screen open with the terminal's own (refused) session.
-    let unlockFlag = null;
-    try {
-      unlockFlag = sessionStorage.getItem(`pin_unlock_${path}`)
-        || (sensitiveRoot ? sessionStorage.getItem(`pin_unlock_${sensitiveRoot}`) : null);
-    } catch (_) { /* storage unavailable */ }
+    const unlockFlag = sessionStorage.getItem(`pin_unlock_${path}`)
+      || (sensitiveRoot ? sessionStorage.getItem(`pin_unlock_${sensitiveRoot}`) : null);
+    const unlocked = (hasAccess || liveOverride) ? unlockFlag : null;
+    const sensitive = isSensitiveRoute(path);
 
-    let securityGateSetting = null;
-    try {
-      securityGateSetting = localStorage.getItem(SECURITY_GATE_STORAGE_KEY);
-    } catch (_) { /* storage unavailable */ }
+    // Check if security gate is enabled (defaults to ON if not set)
+    const securityGateSetting = localStorage.getItem('commander_security_gate');
+    const securityGateOn = securityGateSetting !== 'off';
 
-    const verdict = resolveRouteGate({
-      path,
-      staff,
-      securityGateSetting,
-      unlocked: unlockFlag === 'true',
-      liveOverride,
-    });
-
-    if (verdict.status === 'allowed') {
-      setGateStatus('allowed');
-      setGateGranted(verdict.reason !== 'exempt');
-      return undefined;
-    }
-
-    if (verdict.status === 'blocked') {
-      setGateStatus('blocked');
-      setGateGranted(false);
-      setPinInput('');
-      setPinError('');
-    } else {
-      // 'checking': fail-closed without flashing the PIN overlay while
-      // querying the venue's authoritative security_gate_enabled setting.
-      setGateStatus('checking');
-      setGateGranted(false);
-    }
-
-    if (!verdict.needsSettingsSync) return undefined;
-
-    let cancelled = false;
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = setTimeout(() => { try { controller?.abort(); } catch (_) { /* ignore */ } }, 4000);
-    const headers = {};
-    try {
-      const rawStaff = localStorage.getItem('commander_staff');
-      if (rawStaff) headers['x-staff-session'] = rawStaff;
-      const token = readAccessToken();
-      if (token) headers.Authorization = `Bearer ${token}`;
-    } catch (_) { /* storage unavailable */ }
-
-    fetch('/api/commander/settings', { headers, signal: controller?.signal })
-      .then((res) => (res.ok ? res.json().catch(() => ({})) : null))
-      .then((json) => {
-        if (cancelled) return;
-        const enabled = json?.data?.security_gate_enabled;
-        if (enabled === false) {
-          try { localStorage.setItem(SECURITY_GATE_STORAGE_KEY, 'off'); } catch (_) { /* ignore */ }
-          setGateStatus('allowed');
-          setGateGranted(true);
-        } else {
-          if (enabled === true) {
-            try { localStorage.setItem(SECURITY_GATE_STORAGE_KEY, 'on'); } catch (_) { /* ignore */ }
-          }
-          setGateStatus('blocked');
-          setGateGranted(false);
-          setPinInput('');
-          setPinError('');
-        }
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setGateStatus('blocked');
+    // For SENSITIVE routes: require PIN unlock only if security gate is ON.
+    // When gate is OFF (owner disabled it), fall through to standard role check.
+    if (sensitive && securityGateOn) {
+      if (unlocked === 'true') {
+        setRouteBlocked(false);
+        setGateGranted(true);
+      } else {
+        setRouteBlocked(true);
         setGateGranted(false);
         setPinInput('');
         setPinError('');
-      })
-      .finally(() => clearTimeout(timer));
+      }
+      return;
+    }
 
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      try { controller?.abort(); } catch (_) { /* ignore */ }
-    };
-  }, [staff, staffLoaded, router.asPath, gateSyncTick]);
+    // For NON-sensitive routes: standard role-based check
+    if (hasAccess || liveOverride) {
+      setRouteBlocked(false);
+      setGateGranted(true);
+    } else {
+      setRouteBlocked(true);
+      setGateGranted(false);
+      setPinInput('');
+      setPinError('');
+    }
+  }, [staff, staffLoaded, router.asPath]);
 
   // The override ends on time even if nobody touches the screen: drop it and
   // reload, which puts the PIN gate back in front of the page.
@@ -576,7 +515,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
           window.location.reload();
           return;
         }
-        setGateStatus('allowed');
+        setRouteBlocked(false);
         setGateGranted(true);
       } else {
         setPinError(`Access Denied - The ${verifiedRole} Role Does Not Have Permission For This Page`);
@@ -1446,7 +1385,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         )}
 
         {/* ── PIN SECURITY GATE ── */}
-        {gateStatus === 'blocked' && (
+        {routeBlocked && (
           <div className="cmd-pin-gate-overlay">
             <div className="cmd-pin-gate-modal">
               <div className="cmd-pin-gate-icon">
@@ -1494,8 +1433,8 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         {/* ── FLOOR CALL REAL-TIME ALERT ── */}
         {staff?.venue_id && <FloorCallAlert venueId={staff.venue_id} />}
 
-        {/* ── PAGE CONTENT (hidden while checking or when route is blocked) ── */}
-        {gateStatus !== 'allowed' ? null : (
+        {/* ── PAGE CONTENT (hidden when route is blocked) ── */}
+        {routeBlocked ? null : (
           <PushNotificationProvider>
             <CommanderEffectsProvider>
               {/* #SMARTERDESIGN page image header (2026-11-27), filled by the app. */}
