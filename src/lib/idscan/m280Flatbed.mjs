@@ -568,7 +568,7 @@ export function createM280FlatbedScanner({
                     if (typeof activeDevice.clearHalt === 'function') {
                         await activeDevice.clearHalt('in', M280_BULK_IN_ENDPOINT).catch(() => {});
                     }
-                    throw new Error('Flatbed USB transfer stalled');
+                    throw new Error('Flatbed USB Transfer Stalled');
                 }
                 if (xfer.data && xfer.data.byteLength > 0) {
                     const chunk = new Uint8Array(xfer.data.buffer, xfer.data.byteOffset, xfer.data.byteLength);
@@ -578,7 +578,7 @@ export function createM280FlatbedScanner({
                     emptyReads = 0;
                 } else {
                     emptyReads += 1;
-                    if (emptyReads >= 5) throw new Error('Flatbed returned incomplete image');
+                    if (emptyReads >= 5) throw new Error('Flatbed Returned Incomplete Image');
                 }
             }
 
