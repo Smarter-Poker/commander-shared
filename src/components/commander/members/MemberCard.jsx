@@ -131,6 +131,9 @@ export default function MemberCard({ member, venueName, qrCodeUrl, onPrint }) {
     };
 
     if (!member) return null;
+    if (!resolvedQrUrl) {
+        return <p role="status">Member Card Requires A Valid QR Code Or Member Number.</p>;
+    }
 
     return (
         <div className="inline-block">
@@ -154,11 +157,7 @@ export default function MemberCard({ member, venueName, qrCodeUrl, onPrint }) {
                     <div className="flex items-center gap-3">
                         {/* QR Code */}
                         <div className="w-[82px] h-[82px] bg-white rounded-md p-1 flex-shrink-0">
-                            {resolvedQrUrl ? (
-                                <img src={resolvedQrUrl} alt="QR Code" className="w-full h-full" />
-                            ) : (
-                                <div className="w-full h-full bg-gray-200 rounded animate-pulse" />
-                            )}
+                            <img src={resolvedQrUrl} alt="QR Code" className="w-full h-full" />
                         </div>
 
                         {/* Member Info */}

@@ -15,3 +15,9 @@ test('shared card surfaces generate codes locally and wait for the printable ima
     assert.match(source('MemberCard.jsx'), /await image\.decode\(\)/);
     assert.doesNotMatch(source('MemberCard.jsx') + source('MemberDetailPanel.jsx'), /api\.qrserver\.com/);
 });
+
+test('missing card data has an explicit status instead of an endless image placeholder', () => {
+    const card = readFileSync(new URL('../src/components/commander/members/MemberCard.jsx', import.meta.url), 'utf8');
+    assert.match(card, /if \(!resolvedQrUrl\) \{\s*return <p role="status">/);
+    assert.doesNotMatch(card, /animate-pulse/);
+});
