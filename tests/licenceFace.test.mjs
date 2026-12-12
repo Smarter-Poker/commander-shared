@@ -68,6 +68,10 @@ test('a Nevada licence gives up every field the desk would type', () => {
         id_state: 'NV',
         id_expiry: '2029-08-15',
         id_type: 'drivers_license',
+        address_street: '742 Evergreen Ter',
+        address_city: 'Las Vegas',
+        address_state: 'NV',
+        address_zip: '89109',
     });
     assert.equal(out.meta.issueDate, '2021-08-15');
     assert.equal(out.confidence, 100);
@@ -241,17 +245,47 @@ test('no reader is told apart from a reader that failed', async () => {
     resetFaceReaderForTests();
 });
 
-test('a registered reader turns an image into fields', async () => {
+test('a registered reader turns an image into fields and receives optional PSM options', async () => {
     resetFaceReaderForTests();
-    registerFaceReader(async () => ({ text: NEVADA, confidence: 91 }));
+    let seenOpts = null;
+    registerFaceReader(async (_src, opts) => {
+        seenOpts = opts;
+        return { text: NEVADA, confidence: 91 };
+    });
     assert.equal(hasFaceReader(), true);
-    const out = await readLicenceFace({ fake: 'canvas' });
+    const out = await readLicenceFace({ fake: 'canvas' }, { psm: '6' });
     assert.equal(out.ok, true);
+    assert.deepEqual(seenOpts, { psm: '6' });
     assert.equal(out.fields.last_name, 'Smith');
     assert.equal(out.fields.date_of_birth, '1985-08-15');
     assert.equal(out.meta.engineConfidence, 91, 'how legible the photo was, kept apart from how sure the parse is');
     assert.equal(out.confidence, 100, 'and the parse confidence is its own number');
     resetFaceReaderForTests();
+});
+
+test('handles real flatbed portrait-border OCR punctuation, inline 4b/4a dates, and spaced OCR day digits', () => {
+    const noisyFlatbed = `ILLINOIS DRIVER'S LICENSE
+4d DLN: S530-1658-5227
+— 3 DOB: 08/15/1985
+: 2 4b EXP: 08/1 5/2029 4a ISS: 08/15/2021
+| 1 SMITH |
+~~ 2 DANIEL JAMES
+~. 8 742 EVERGREEN TER
+\\ SPRINGFIELD, IL 62701`;
+    const out = parseLicenceFace(noisyFlatbed);
+    assert.equal(out.ok, true);
+    assert.equal(out.fields.last_name, 'Smith');
+    assert.equal(out.fields.first_name, 'Daniel');
+    assert.equal(out.fields.middle_name, 'James');
+    assert.equal(out.fields.date_of_birth, '1985-08-15');
+    assert.equal(out.fields.id_expiry, '2029-08-15');
+    assert.equal(out.fields.id_number, 'S530-1658-5227');
+    assert.equal(out.fields.id_state, 'IL');
+    assert.equal(out.fields.address_street, '742 Evergreen Ter');
+    assert.equal(out.fields.address_city, 'Springfield');
+    assert.equal(out.fields.address_state, 'IL');
+    assert.equal(out.fields.address_zip, '62701');
+    assert.equal(out.meta.issueDate, '2021-08-15');
 });
 
 test('a lazy loader is called once and its failure does not poison later tries', async () => {
