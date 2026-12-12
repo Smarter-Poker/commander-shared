@@ -10,7 +10,7 @@
  *   children    - page content
  *   renderGlobalHeader - optional renderer receiving { profileAvatar, onOpenMenu }
  */
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import { X, Users, Clock, Layout, Map, Bell, Trophy,
@@ -35,6 +35,27 @@ import { refreshStaffSession, isStaffSessionHealthy } from '../../../lib/command
 import { ClubButtonsSurface, ClubButton, ClubIconButton, ClubNavItem } from '../../club-buttons/ClubButtons';
 
 const AccountSwitcher = dynamic(() => import('./AccountSwitcher'));
+
+// Create the lazy type per opening so the existing error boundary's Retry
+// remounts it with a fresh import after a failed chunk request.
+function UpgradePlanDialog(props) {
+  const [Dialog] = useState(() => lazy(() => import('./UpgradePlanDialog')));
+  const cancelLoading = () => {
+    props.onClose();
+    const opener = props.upgrade.opener;
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+  };
+  return (
+    <Suspense fallback={
+      <div className="sd-panel cmd-upgrade-loading" role="status">
+        <span>Loading Upgrade Options...</span>
+        <button type="button" className="sd-button" onClick={cancelLoading}>Cancel</button>
+      </div>
+    }>
+      <Dialog {...props} />
+    </Suspense>
+  );
+}
 
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/commander/dashboard', essential: true, icon: Layout },
@@ -254,7 +275,10 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
   // ── ROUTE GUARD: Check if staff role can access this page ──
   useEffect(() => {
     if (!staffLoaded) return; // Wait until localStorage read completes
-    const path = router.asPath.split('?')[0]; // Strip query params
+    // Strip the query AND the fragment. Until 2026-12-11 only the query was
+    // stripped, so '/commander/settings#x' matched no sensitive route and the
+    // PIN gate never asked: any gated page opened by adding a hash.
+    const path = router.asPath.split(/[?#]/)[0];
     // Skip guard for dashboard, login, index
     if (path === '/commander/dashboard' || path === '/commander/login' || path === '/commander') {
       setRouteBlocked(false);
@@ -445,7 +469,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         body: JSON.stringify({
           venue_id: venueId,
           pin_code: pinInput,
-          ...(canRoleAccessRoute(staff?.role, router.asPath.split('?')[0]) ? {} : { purpose: 'override' }),
+          ...(canRoleAccessRoute(staff?.role, router.asPath.split(/[?#]/)[0]) ? {} : { purpose: 'override' }),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -473,7 +497,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       // Reset attempts on success
       setPinAttempts(0);
       const verifiedRole = data.data.staff.role;
-      const path = router.asPath.split('?')[0];
+      const path = router.asPath.split(/[?#]/)[0];
       if (canRoleAccessRoute(verifiedRole, path)) {
         // Grant access for this session
         sessionStorage.setItem(`pin_unlock_${path}`, 'true');
@@ -514,6 +538,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       const upgradeTo = getMinimumTier(NAV_ROUTE_FEATURES[item.href]);
       const upgradeConfig = upgradeTo ? getTierConfig(upgradeTo) : null;
       setShowUpgradeModal({
+        opener: document.activeElement,
         label: item.label,
         upgradeTierName: upgradeConfig?.name || 'a higher tier',
         upgradePrice: upgradeConfig?.price || '',
@@ -535,6 +560,16 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
 
       <style dangerouslySetInnerHTML={{ __html: `
         /* Fonts self-hosted via next/font CSS vars: --font-orbitron, --font-inter */
+
+        .cmd-upgrade-loading {
+          position: fixed; right: 16px; bottom: 16px; z-index: 10001;
+          display: flex; align-items: center; gap: 12px; padding: 12px;
+          max-width: calc(100vw - 32px); border-radius: 12px;
+          background: var(--sd-navy, #102238); color: var(--sd-text, #f2f7ff);
+          border: 1px solid var(--sd-line, #445e77);
+          box-shadow: var(--sd-panel-depth, 0 4px 12px #0009);
+        }
+        .cmd-upgrade-loading button { min-height: 44px; padding: 8px 14px; }
 
         /* ── GLOBAL COMMANDER HEADER ── */
         .cmd-global-header {
@@ -717,8 +752,8 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
           color: #fff;
         }
         .cmd-menu-item.active {
-          color: #22D3EE;
-          background: rgba(34,211,238,0.05);
+          color: #F2F7FF;
+          background: rgba(45,83,211,0.05);
         }
         .cmd-menu-item.locked {
           color: #555;
@@ -744,7 +779,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
           align-items: center;
           gap: 4px;
           font-size: 10px;
-          color: #22D3EE;
+          color: #F2F7FF;
           font-weight: 600;
           text-transform: uppercase;
           letter-spacing: 0.5px;
@@ -755,9 +790,9 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
           border-radius: 8px;
           font-size: 11px;
           font-weight: 600;
-          color: #22D3EE;
-          background: rgba(34,211,238,0.08);
-          border: 2px solid rgba(34,211,238,0.2);
+          color: #F2F7FF;
+          background: rgba(45,83,211,0.08);
+          border: 2px solid rgba(45,83,211,0.2);
           text-align: center;
           letter-spacing: 0.5px;
           text-transform: uppercase;
@@ -787,11 +822,11 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         .cmd-override-bar {
           display: flex; align-items: center; justify-content: space-between; gap: 12px;
           flex-wrap: wrap; margin: 8px 16px 0; padding: 10px 14px; border-radius: 12px;
-          background: #0C2A4A; border: 1px solid #22D3EE; color: #F2F7FF;
+          background: #0C2A4A; border: 1px solid #2D53D3; color: #F2F7FF;
           font-size: 13px; font-weight: 700;
         }
         .cmd-override-end {
-          min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid #86DAFF;
+          min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid #2D53D3;
           background: #040D18; color: #F2F7FF; font-weight: 700; font-size: 13px; cursor: pointer;
         }
         .cmd-plan-lock { display: flex; justify-content: center; padding: 32px 16px 48px; }
@@ -867,7 +902,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
           transition: border-color 0.2s;
         }
         .cmd-pin-gate-input:focus {
-          border-color: #22D3EE;
+          border-color: #2D53D3;
         }
         .cmd-pin-gate-input::placeholder {
           color: #444;
@@ -886,8 +921,8 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
           padding: 12px;
           border-radius: 10px;
           border: none;
-          background: linear-gradient(135deg, #22D3EE, #06B6D4);
-          color: #000;
+          background: linear-gradient(180deg, #3B71E5 0%, #2D53D3 45%, #101D51 100%);
+          color: #FFFFFF;
           font-size: 14px;
           font-weight: 700;
           cursor: pointer;
@@ -1180,19 +1215,19 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         {/* ── SESSION EXPIRY WARNING BANNER ── */}
         {sessionExpiring && !isOffline && (
           <div style={{
-            background: 'linear-gradient(90deg, #22D3EE22, #EF444422)',
-            borderBottom: '1px solid #22D3EE44',
+            background: 'linear-gradient(90deg, #2D53D322, #EF444422)',
+            borderBottom: '1px solid #2D53D344',
             padding: '8px 16px',
             display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <AlertCircle size={16} color="#22D3EE" />
-              <span style={{ fontSize: 12, color: '#22D3EE', fontWeight: 600 }}>
+              <AlertCircle size={16} color="#F2F7FF" />
+              <span style={{ fontSize: 12, color: '#F2F7FF', fontWeight: 600 }}>
                 Session Expires In ~{sessionExpiring.minutesLeft} Min - Save Your Work
               </span>
             </div>
             <button onClick={() => setSessionExpiring(null)} style={{
-              background: 'none', border: 'none', color: '#22D3EE', cursor: 'pointer', padding: 4,
+              background: 'none', border: 'none', color: '#F2F7FF', cursor: 'pointer', padding: 4,
               fontSize: 16, lineHeight: 1,
             }}>×</button>
           </div>
@@ -1226,7 +1261,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               <AccountSwitcher />
               <ClubNavItem
                 className="cmd-menu-item"
-                style={{ color: '#22D3EE', fontWeight: 600 }}
+                style={{ color: '#F2F7FF', fontWeight: 600 }}
                 onClick={() => { setMenuOpen(false); router.push('/hub'); }}
                 icon={<Globe size={18} />}
               >
@@ -1277,7 +1312,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               {/* Dynamic Club Page Link */}
               <ClubNavItem
                 className="cmd-menu-item"
-                style={{ color: clubPageId ? '#1981EC' : '#86DAFF', fontWeight: 600 }}
+                style={{ color: clubPageId ? '#F2F7FF' : '#F2F7FF', fontWeight: 600 }}
                 onClick={() => {
                   setMenuOpen(false);
                   if (clubPageId) {
@@ -1299,54 +1334,15 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
 
         {/* ── UPGRADE MODAL ── */}
         {showUpgradeModal && (
-          <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <div onClick={() => setShowUpgradeModal(null)} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.7)' }} />
-            <div style={{
-              position: 'relative', background: 'linear-gradient(135deg, #0f0f0f 0%, #1a1a2e 100%)',
-              borderRadius: 16, width: '90%', maxWidth: 400, padding: 28,
-              boxShadow: '0 12px 48px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.1)',
-              border: '2px solid rgba(255,255,255,0.12)'
-            }}>
-              <div style={{ width: 56, height: 56, borderRadius: 14, background: 'linear-gradient(135deg, #22D3EE, #EF4444)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
-                <Crown size={28} color="#fff" />
-              </div>
-              <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 800, color: '#fff', textAlign: 'center', fontFamily: 'Inter, sans-serif' }}>
-                Upgrade Required
-              </h2>
-              <p style={{ margin: '0 0 20px', fontSize: 14, color: '#999', textAlign: 'center', lineHeight: 1.5, fontFamily: 'Inter, sans-serif' }}>
-                <strong style={{ color: '#22D3EE' }}>{showUpgradeModal.label}</strong> Requires The{' '}
-                <strong style={{ color: '#22D3EE' }}>{showUpgradeModal.upgradeTierName}</strong> Plan
-                {showUpgradeModal.upgradePrice && <> (${showUpgradeModal.upgradePrice}/mo)</>}.
-              </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <button
-                  onClick={() => {
-                    setShowUpgradeModal(null);
-                    setMenuOpen(false);
-                    router.push('/commander/settings?tab=subscription');
-                  }}
-                  style={{
-                    padding: '12px 24px', borderRadius: 10, border: 'none',
-                    background: 'linear-gradient(135deg, #22D3EE, #EF4444)', color: '#fff',
-                    fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'Inter, sans-serif',
-                    boxShadow: '0 4px 16px rgba(34, 211, 238,0.4)'
-                  }}
-                >
-                  Upgrade Plan
-                </button>
-                <button
-                  onClick={() => setShowUpgradeModal(null)}
-                  style={{
-                    padding: '10px 20px', borderRadius: 10, border: '2px solid rgba(255,255,255,0.15)',
-                    background: 'transparent', color: '#888',
-                    fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'Inter, sans-serif'
-                  }}
-                >
-                  Maybe Later
-                </button>
-              </div>
-            </div>
-          </div>
+          <UpgradePlanDialog
+            upgrade={showUpgradeModal}
+            onClose={() => setShowUpgradeModal(null)}
+            onUpgrade={() => {
+              setShowUpgradeModal(null);
+              setMenuOpen(false);
+              router.push('/commander/settings?tab=subscription');
+            }}
+          />
         )}
 
         {/* ── CLUB PAGE CREATION POPUP ── */}
@@ -1360,7 +1356,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               border: '2px solid rgba(255,255,255,0.12)'
             }}>
               {/* Header icon */}
-              <div style={{ width: 56, height: 56, borderRadius: 14, background: 'linear-gradient(135deg, #1981EC, #86DAFF)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+              <div style={{ width: 56, height: 56, borderRadius: 14, background: 'linear-gradient(135deg, #2D53D3, #2D53D3)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2">
                   <rect x="2" y="3" width="20" height="18" rx="2" />
                   <path d="M8 21V3" />
@@ -1374,9 +1370,9 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <button onClick={() => { dismissClubPagePopup(); window.location.href = '/hub/social-media?createPage=true'; }} style={{
                   padding: '12px 24px', borderRadius: 10, border: 'none',
-                  background: 'linear-gradient(135deg, #1981EC, #166FE5)', color: '#fff',
+                  background: 'linear-gradient(135deg, #2D53D3, #2D53D3)', color: '#fff',
                   fontSize: 15, fontWeight: 700, cursor: 'pointer', fontFamily: 'Inter, sans-serif',
-                  boxShadow: '0 4px 16px rgba(25, 129, 236,0.4)'
+                  boxShadow: '0 4px 16px rgba(45, 83, 211,0.4)'
                 }}>Create Club Page</button>
                 <button onClick={dismissClubPagePopup} style={{
                   padding: '10px 20px', borderRadius: 10, border: '2px solid rgba(255,255,255,0.15)',
