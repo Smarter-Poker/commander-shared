@@ -121,10 +121,12 @@ test('ConfirmModal supports both legacy callback and Promise/object signatures, 
   assert.match(src, /opts\?\.variant \|\| opts\?\.tone/);
 });
 
-test('MemberCard escapes interpolated HTML, guards blocked popups, omits premature close(), and avoids raw member.id QR fallback', () => {
+test('MemberCard escapes interpolated HTML, prints via hidden iframe without popups, omits premature close(), and avoids raw member.id QR fallback', () => {
   const src = readSrc('src/components/commander/members/MemberCard.jsx');
   assert.match(src, /function escapeHtml\(/);
-  assert.match(src, /if \(!printWindow\) return;/);
+  assert.doesNotMatch(src, /window\.open\s*\(/);
+  assert.match(src, /data-commander-card-print-frame/);
+  assert.match(src, /if \(!frameWin \|\| !frameDoc\)/);
   assert.doesNotMatch(src, /printWindow\.close\s*\(/);
   assert.match(src, /getMemberCardQrPayload\(member\)/);
   assert.doesNotMatch(src, /member\.id/);
