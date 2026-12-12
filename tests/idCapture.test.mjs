@@ -39,7 +39,9 @@ const code = (rel) => read(rel)
 
 const CAPTURE = 'src/components/commander/members/IdCaptureModal.jsx';
 const MODAL = 'src/components/commander/members/AddMemberModal.jsx';
+const DETAIL = 'src/components/commander/members/MemberDetailPanel.jsx';
 const PDF417 = 'src/lib/idscan/pdf417.mjs';
+const EPHEMERAL = 'src/lib/idscan/ephemeralIdImage.mjs';
 
 // ---------------------------------------------------------------------------
 // FIXTURES
@@ -165,7 +167,7 @@ test('no storage API is touched and no pixels leave the browser', () => {
     assert.doesNotMatch(src, /fetch\(|axios|XMLHttpRequest/, 'ID capture must not upload anything');
 });
 
-test('buffers are overwritten on every exit path', () => {
+test('buffers are overwritten on every exit path and destroyImages runs before handoff', () => {
     const src = read(CAPTURE);
     assert.match(src, /function wipe\(/, 'there must be an explicit wipe');
     assert.match(src, /buffer\.fill\(0\)/, 'wiping means overwriting, not just dropping the reference');
@@ -183,27 +185,167 @@ test('buffers are overwritten on every exit path', () => {
         );
     }
     assert.match(src, /mountedRef\.current = false;[\s\S]{0,200}destroyImages\(\)/, 'unmount must destroy them too');
+    assert.match(src, /finally\s*\{[\s\S]{0,160}wipe\(full\.data\)/, 'raw camera frame must be wiped in finally');
 });
 
-test('the caller is handed fields, never pixels', () => {
+test('finish destroys local buffers before handing off fields and ephemeral club ID images', () => {
     const src = code(CAPTURE);
     const idx = src.indexOf('const finish = useCallback');
-    const body = src.slice(idx, idx + 800);
+    const body = src.slice(idx, idx + 900);
     assert.match(body, /onComplete\(payload\)/, 'the completion payload is what leaves the modal');
-    // The payload is built from parsed fields and nothing else.
-    assert.match(body, /const payload = parsed[\s\S]{0,160}fields: parsed\.fields/, 'the payload is fields');
-    assert.doesNotMatch(body, /cropRef|previewRef|\bdata:|toDataURL|createObjectURL/, 'no pixels may ride along with it');
-    // Destruction happens before the handoff, so no parent can grab them.
+    assert.match(body, /encodeEphemeralIdCrop/, 'ephemeral JPEG encoding must go through ephemeralIdImage helper');
+    assert.match(body, /fields:\s*parsed \? parsed\.fields : \{\}/, 'fields remain part of the payload');
+    assert.doesNotMatch(body, /previewRef|\bdata:|toDataURL|createObjectURL/, 'no raw canvas or savable URL may ride along');
+    // Destruction happens before the handoff, so no local pixel buffers remain.
     assert.ok(
         body.indexOf('destroyImages()') < body.indexOf('onComplete('),
         'images must be destroyed before the caller is called, not after',
     );
 });
 
-test('the banner states the promise the code keeps', () => {
+test('the banner states the device-privacy and private club database promise', () => {
     const src = read(CAPTURE);
     assert.match(src, /Never Saved To This Device/i);
-    assert.match(src, /Never Uploaded/i);
+    assert.match(src, /Club's Smarter\.Poker Database Only/i);
+});
+
+test('IdCaptureModal renders parsed fields when decodeState is face, uses sessionTokenRef, and tries 3 back candidates', () => {
+    const src = read(CAPTURE);
+    assert.match(src, /\(decodeState === 'ok' \|\| decodeState === 'face'\) && parsed/,
+        'face OCR results must render the parsed fields card');
+    assert.match(src, /Read From The Front Of The Card - Check Them Against The Card Before You Continue/);
+    assert.match(src, /sessionTokenRef/, 'async capture/decode must guard against stale sessions');
+    assert.match(src, /label:\s*'corrected'/, 'must try corrected 0 deg crop');
+    assert.match(src, /label:\s*'rotated-180'/, 'must try 180 deg rotated crop');
+    assert.match(src, /label:\s*'full-frame'/, 'must try full uncropped frame');
+    assert.match(src, /onReleaseFaceReader/, 'must support releasing OCR worker on close/unmount');
+    const retakeSrc = src.slice(src.indexOf('const retake = useCallback'), src.indexOf('const goToBack'));
+    assert.match(retakeSrc, /setParsed\(null\)/, 'retake must clear stale parsed fields');
+});
+
+test('AddMemberModal clears pendingIdImagesRef on close, unmount, clear, and post-upload finally', () => {
+    const src = read(MODAL);
+    assert.match(src, /const pendingIdImagesRef = useRef\(null\)/);
+    assert.match(src, /ID Images Ready \(Club Database Only - Never Saved To Device\)/);
+    assert.match(src, /pendingIdImagesRef\.current = null;[\s\S]{0,120}setIdImagesAttached\(\{ front: false, back: false \}\)/);
+    assert.match(src, /\/api\/commander\/members\/\$\{encodeURIComponent\(createdMember\.id\)\}\/id-images/);
+    assert.match(src, /finally\s*\{\s*pendingIdImagesRef\.current = null;\s*setIdImagesAttached\(\{ front: false, back: false \}\);/);
+    assert.match(src, /return \(\) => \{\s*pendingIdImagesRef\.current = null;\s*\};/, 'unmount must clear pendingIdImagesRef');
+    const resetIdx = src.indexOf('const resetAndClose = useCallback');
+    assert.ok(resetIdx > 0);
+    assert.match(src.slice(resetIdx, resetIdx + 300), /clearPendingIdImages\(\)/, 'resetAndClose must clear pending ID images');
+});
+
+test('MemberDetailPanel renders private Club ID Images onto ephemeral canvases without object URLs or downloads', () => {
+    const src = code(DETAIL);
+    assert.match(src, /Club ID Images/);
+    assert.match(src, /View ID Images/);
+    assert.match(src, /Hide ID Images/);
+    assert.match(src, /Scan \/ Update ID/);
+    assert.match(src, /createImageBitmap\(blob\)/, 'binary blobs must render via createImageBitmap onto canvas');
+    assert.match(src, /\/id-images\?side=\$\{side\}/);
+    assert.doesNotMatch(src, /createObjectURL/, 'must never create blob object URLs for ID images');
+    assert.doesNotMatch(src, /toDataURL/, 'must never create data URLs for ID images');
+    assert.doesNotMatch(src, /<a[^>]*download/, 'must never offer ID images as a download');
+    assert.match(src, /collapseCanvas\(frontIdCanvasRef\.current\)/);
+    assert.match(src, /collapseCanvas\(backIdCanvasRef\.current\)/);
+});
+
+test('ephemeralIdImage encodes scaled crops/canvases, collapses temp canvases in finally, and touches zero storage APIs', async () => {
+    const src = code(EPHEMERAL);
+    for (const api of ['localStorage', 'sessionStorage', 'indexedDB', 'caches', 'createObjectURL', 'fetch(', 'axios', 'XMLHttpRequest']) {
+        assert.ok(!src.includes(api), `${api} must not appear in ephemeralIdImage.mjs`);
+    }
+    assert.doesNotMatch(src, /<a[^>]*download/);
+
+    const {
+        encodeEphemeralIdCrop,
+        encodeEphemeralIdCanvas,
+        isValidIdImagePayload,
+    } = await import('../src/lib/idscan/ephemeralIdImage.mjs');
+
+    // No document -> null safely
+    assert.equal(encodeEphemeralIdCrop({ data: new Uint8ClampedArray(16), width: 2, height: 2 }), null);
+    assert.equal(encodeEphemeralIdCanvas({ width: 2, height: 2 }), null);
+
+    // Payload validator
+    assert.equal(isValidIdImagePayload({ data: 'abc123', contentType: 'image/jpeg' }), true);
+    assert.equal(isValidIdImagePayload({ data: 'abc123', contentType: 'image/png' }), true);
+    assert.equal(isValidIdImagePayload({ data: 'abc123', contentType: 'image/webp' }), true);
+    assert.equal(isValidIdImagePayload({ data: '', contentType: 'image/jpeg' }), false);
+    assert.equal(isValidIdImagePayload({ data: 'abc123', contentType: 'image/gif' }), false);
+    assert.equal(isValidIdImagePayload(null), false);
+
+    // Mock browser document to verify proportional scaling and canvas 0x0 collapse in finally
+    const createdCanvases = [];
+    let shouldThrowOnEncode = false;
+    const prevDocument = globalThis.document;
+    globalThis.document = {
+        createElement(tag) {
+            assert.equal(tag, 'canvas');
+            const c = {
+                width: 0,
+                height: 0,
+                getContext() {
+                    return {
+                        createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+                        putImageData: () => {},
+                        drawImage: () => {},
+                    };
+                },
+                toDataURL(type, quality) {
+                    assert.equal(type, 'image/jpeg');
+                    assert.ok(quality > 0 && quality <= 1);
+                    if (shouldThrowOnEncode) throw new Error('encode-boom');
+                    return 'data:image/jpeg;base64,/9j/FAKEJPEGDATA==';
+                },
+            };
+            createdCanvases.push(c);
+            return c;
+        },
+    };
+    try {
+        // Scaled down proportionally (2000x1000 with maxDim=1000 -> 1000x500)
+        const crop = { data: new Uint8ClampedArray(2000 * 1000 * 4).fill(128), width: 2000, height: 1000 };
+        const encoded = encodeEphemeralIdCrop(crop, { maxDim: 1000, quality: 0.8 });
+        assert.deepEqual(encoded, {
+            data: '/9j/FAKEJPEGDATA==',
+            contentType: 'image/jpeg',
+            width: 1000,
+            height: 500,
+        });
+        assert.equal(createdCanvases.length, 2);
+        for (const c of createdCanvases) {
+            assert.equal(c.width, 0, 'temp canvas width must be collapsed to 0');
+            assert.equal(c.height, 0, 'temp canvas height must be collapsed to 0');
+        }
+
+        // Canvas encoding leaves caller canvas intact while collapsing its temp canvas
+        createdCanvases.length = 0;
+        const sourceCanvas = { width: 800, height: 500 };
+        const encodedCanvas = encodeEphemeralIdCanvas(sourceCanvas, { maxDim: 1400, quality: 0.82 });
+        assert.deepEqual(encodedCanvas, {
+            data: '/9j/FAKEJPEGDATA==',
+            contentType: 'image/jpeg',
+            width: 800,
+            height: 500,
+        });
+        assert.equal(sourceCanvas.width, 800, 'caller canvas is owned by caller');
+        assert.equal(createdCanvases.length, 1);
+        assert.equal(createdCanvases[0].width, 0);
+        assert.equal(createdCanvases[0].height, 0);
+
+        // Even when toDataURL throws, temp canvas is collapsed in finally
+        createdCanvases.length = 0;
+        shouldThrowOnEncode = true;
+        assert.equal(encodeEphemeralIdCanvas(sourceCanvas), null);
+        assert.equal(createdCanvases.length, 1);
+        assert.equal(createdCanvases[0].width, 0);
+        assert.equal(createdCanvases[0].height, 0);
+    } finally {
+        if (prevDocument === undefined) delete globalThis.document;
+        else globalThis.document = prevDocument;
+    }
 });
 
 // ---------------------------------------------------------------------------
@@ -287,9 +429,10 @@ test('a scan can replace a field that is only sitting at its default', () => {
         'a default counts as untouched, a typed value does not',
     );
 
-    // And the parser really does distinguish the two document types.
+    // And the parser really does distinguish the two document types AND preserves DAQ.
     const idCard = parseAamva(['@\n\x1e\rANSI 636014080002ID00410278ZC03190008IDDAQZ55', 'DCSRIVERA', 'DACLUIS', 'DAJTX', 'DBB07041992\r'].join('\n'));
     assert.equal(idCard.fields.id_type, 'state_id');
+    assert.equal(idCard.fields.id_number, 'Z55');
 });
 
 test('a worker that dies after the handshake falls back instead of throwing', () => {
@@ -321,7 +464,11 @@ test('nothing is imported or exported that nobody uses', () => {
 
 test('scanner surfaces carry no emoji, per the commander rule', () => {
     const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
-    for (const rel of [CAPTURE, MODAL, PDF417, 'src/lib/idscan/aamva.mjs', 'src/lib/idscan/serialScanner.mjs']) {
+    for (const rel of [
+        CAPTURE, MODAL, DETAIL, PDF417, EPHEMERAL,
+        'src/lib/idscan/aamva.mjs', 'src/lib/idscan/licenceFace.mjs',
+        'src/lib/idscan/serialScanner.mjs', 'src/lib/idscan/m280Flatbed.mjs',
+    ]) {
         assert.ok(!emoji.test(read(rel)), `${rel} contains an emoji`);
     }
 });

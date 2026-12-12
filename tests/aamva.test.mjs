@@ -153,12 +153,56 @@ test('names come back as names, not as the upper case on the card', () => {
     assert.equal(r.fields.first_name, 'Mary Jo');
 });
 
-test('an ID card is not reported as a driver licence', () => {
+test('an ID card is not reported as a driver licence and preserves its first element', () => {
     const r = parseAamva(build({
         subfile: 'ID',
         elements: ['DAQZ55', 'DCSRIVERA', 'DACLUIS', 'DAJTX', 'DBB07041992'],
     }));
+    assert.equal(r.ok, true);
     assert.equal(r.fields.id_type, 'state_id');
+    assert.equal(r.fields.id_number, 'Z55', 'ID subfile prefix must not eat the leading DAQ element');
+    assert.equal(r.fields.last_name, 'Rivera');
+
+    // Also verify when DCS is the very first element after ID subfile prefix (IDDCS...)
+    const dcsFirst = parseAamva(
+        `@${LF}${RS}${CR}ANSI 636014080002ID00410200ZC02410008IDDCSRIVERA${LF}DACLUIS${LF}DAQZ9988${LF}DAJTX${LF}DBB07041992${CR}`,
+    );
+    assert.equal(dcsFirst.ok, true);
+    assert.equal(dcsFirst.fields.id_type, 'state_id');
+    assert.equal(dcsFirst.fields.last_name, 'Rivera', 'ID subfile prefix must not eat leading DCS element');
+    assert.equal(dcsFirst.fields.first_name, 'Luis');
+    assert.equal(dcsFirst.fields.id_number, 'Z9988');
+});
+
+test('legacy AAMVA header marker parses header, detection, and elements', () => {
+    const legacy = `@${LF}${RS}${CR}AAMVA6360000102DL00390188ZV02270031DLDAAPUBLIC,JOHN,QUINCY${LF}DAQ99887766${LF}DBB03151985${LF}DAJFL${CR}`;
+    assert.equal(looksLikeAamva(legacy), true);
+    const h = parseHeader(legacy);
+    assert.ok(h, 'AAMVA header must parse');
+    assert.equal(h.iin, '636000');
+    assert.equal(h.version, 1);
+    const r = parseAamva(legacy);
+    assert.equal(r.ok, true);
+    assert.equal(r.fields.last_name, 'Public');
+    assert.equal(r.fields.first_name, 'John');
+    assert.equal(r.fields.middle_name, 'Quincy');
+    assert.equal(r.fields.id_number, '99887766');
+    assert.equal(r.fields.date_of_birth, '1985-03-15');
+    assert.equal(r.fields.id_state, 'FL');
+});
+
+test('HRI-escaped control tokens (<RS>, <LF>, <CR>, <GS>, <FS>) normalize back to separators', () => {
+    const hri = '@<LF><RS><CR>ANSI 636014080001DL00310180DLDAQI1234562<LF>DCSPUBLIC<LF>DACJOHN<LF>DBB03151985<LF>DAJCA<GS>DAK90210<FS>DAG1234 MAIN ST<CR>';
+    assert.equal(looksLikeAamva(hri), true);
+    const r = parseAamva(hri);
+    assert.equal(r.ok, true);
+    assert.equal(r.fields.id_number, 'I1234562');
+    assert.equal(r.fields.last_name, 'Public');
+    assert.equal(r.fields.first_name, 'John');
+    assert.equal(r.fields.date_of_birth, '1985-03-15');
+    assert.equal(r.fields.id_state, 'CA');
+    assert.equal(r.fields.address_zip, '90210');
+    assert.equal(r.fields.address_street, '1234 Main St');
 });
 
 test('a legacy payload with one combined name field still parses', () => {

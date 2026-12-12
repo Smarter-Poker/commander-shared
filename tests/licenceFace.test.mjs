@@ -115,13 +115,41 @@ test('a two-digit year is refused rather than guessed', () => {
     for (const junk of ['', null, undefined, 'DOB', 'SEX M']) assert.equal(faceDate(junk), null);
 });
 
-test('a licence number is read off its label and nowhere else', () => {
+test('a licence number is read off its label and skips non-numeric words like LICENSE', () => {
     assert.equal(findIdNumber(toLines(NEVADA)), '1234567890');
     assert.equal(findIdNumber(toLines(CALIFORNIA)), 'D1234567');
+    assert.equal(findIdNumber(toLines('DL LICENSE 12345678')), '12345678');
+    assert.equal(findIdNumber(toLines('4d NUMBER AB123456')), 'AB123456');
     // A discriminator or an audit number floating on the card is not it.
     assert.equal(findIdNumber(toLines('NEVADA\nDRIVER LICENSE\n0123456789ABC\n15 SEX M')), '');
     // Neither is a date that happened to sit next to the label.
     assert.equal(findIdNumber(toLines('DLN 08/15/2029')), '');
+});
+
+test('multi-line labels with values on the following line parse cleanly', () => {
+    const multiline = [
+        'TEXAS',
+        'DRIVER LICENSE',
+        '1',
+        'SMITH',
+        '2',
+        'DANIEL JAMES',
+        'DOB',
+        '08/15/1985',
+        'EXP',
+        '08/15/2029',
+        'DLN',
+        '98765432',
+    ].join('\n');
+    const out = parseLicenceFace(multiline);
+    assert.equal(out.ok, true);
+    assert.equal(out.fields.last_name, 'Smith');
+    assert.equal(out.fields.first_name, 'Daniel');
+    assert.equal(out.fields.middle_name, 'James');
+    assert.equal(out.fields.date_of_birth, '1985-08-15');
+    assert.equal(out.fields.id_expiry, '2029-08-15');
+    assert.equal(out.fields.id_number, '98765432');
+    assert.equal(out.fields.id_state, 'TX');
 });
 
 test('an unreadable card says so instead of returning half a person', () => {
@@ -172,10 +200,15 @@ test('a licence is recognised, and a receipt is not', () => {
     assert.equal(looksLikeLicenceFace(''), false);
 });
 
-test('the state comes from its printed name or from the address line', () => {
+test('the state comes from its printed name or from the address line, including US territories and Canada', () => {
     assert.equal(findState(toLines(NEVADA)), 'NV');
     assert.equal(findState(toLines(CALIFORNIA)), 'CA');
     assert.equal(findState(toLines('SOMEWHERE\nAUSTIN, TX 78701')), 'TX');
+    assert.equal(findState(toLines('PUERTO RICO\nDRIVER LICENSE')), 'PR');
+    assert.equal(findState(toLines('ONTARIO\nDRIVER LICENCE')), 'ON');
+    assert.equal(findState(toLines('BRITISH COLUMBIA\nDRIVER LICENCE')), 'BC');
+    assert.equal(findState(toLines('QUEBEC\nPERMIS DE CONDUIRE')), 'QC');
+    assert.equal(findState(toLines('TORONTO, ON M5V 2T6')), 'ON');
     // "IN" and "OR" are words as well as states; a bare token is never enough.
     assert.equal(findState(toLines('PAID IN FULL OR RETURN')), null);
 });
