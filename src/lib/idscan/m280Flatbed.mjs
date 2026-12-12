@@ -413,7 +413,8 @@ export function mergeFlatbedFaceResults(...results) {
     if (mergedFields.id_state) score += 4;
     const confidence = Math.max(maxConfidence, Math.min(100, score));
     const ok = Boolean(
-        mergedFields.date_of_birth && (mergedFields.last_name || mergedFields.id_number)
+        (mergedFields.date_of_birth && (mergedFields.last_name || mergedFields.id_number))
+        || (mergedFields.first_name && mergedFields.last_name && mergedFields.id_number)
     );
 
     return {

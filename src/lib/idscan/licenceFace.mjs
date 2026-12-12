@@ -272,7 +272,7 @@ export function parseLicenceFace(text) {
     }
 
     const { first, middle, last } = findNames(lines);
-    const dateOfBirth = dateFor(lines, ['3', 'DOB', 'DATE OF BIRTH', 'BIRTH']);
+    const dateOfBirth = dateFor(lines, ['3', 'DOB', 'D0B', 'OOB', 'DATE OF BIRTH', 'BIRTH']);
     const expiry = dateFor(lines, ['4b', 'EXP', 'EXPIRES', 'EXPIRATION']);
     const issued = dateFor(lines, ['4a', 'ISS', 'ISSUED', 'ISSUE DATE']);
     const idNumber = findIdNumber(lines);

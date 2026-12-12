@@ -275,7 +275,15 @@ test('mergeFlatbedFaceResults combines complementary right-zone PSM6 and full-ca
     assert.equal(merged.meta.issueDate, '2021-08-15');
     assert.equal(merged.confidence, 100);
 
-    // Rejects insufficient identity when neither pass found DOB
-    const noDob = mergeFlatbedFaceResults({ ok: false, fields: { first_name: 'Daniel' }, confidence: 22 });
-    assert.equal(noDob.ok, false);
+    // Accepts strong 3-field flatbed identity (first + last + ID number) even if glare hides DOB
+    const glareOnDob = mergeFlatbedFaceResults({
+        ok: false,
+        fields: { first_name: 'Daniel', last_name: 'Smith', id_number: 'S530-1658-5227' },
+        confidence: 62,
+    });
+    assert.equal(glareOnDob.ok, true);
+
+    // Rejects insufficient identity when only one name field is present
+    const noIdentity = mergeFlatbedFaceResults({ ok: false, fields: { first_name: 'Daniel' }, confidence: 22 });
+    assert.equal(noIdentity.ok, false);
 });
