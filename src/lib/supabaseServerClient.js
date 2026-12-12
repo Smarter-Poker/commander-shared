@@ -67,6 +67,22 @@ async function decodeSupabaseJWT(token) {
   }
 }
 
+// 2026-12-09: the service-role key, or a loud error. This module used to fall
+// back to NEXT_PUBLIC_SUPABASE_ANON_KEY, so with the service key missing every
+// query silently ran as the public anon role. Read at call time, never at
+// import, so a build with no secrets still imports this file.
+function requireServiceRoleKey(label) {
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!key) {
+    const err = new Error(`[${label}] SUPABASE_SERVICE_ROLE_KEY is not configured. Refusing to fall back to the anon key.`);
+    err.name = 'ServiceRoleKeyMissingError';
+    err.code = 'SERVICE_ROLE_KEY_MISSING';
+    console.error(err.message);
+    throw err;
+  }
+  return key;
+}
+
 /**
  * Patched createClient that wraps auth.getUser with local JWT fallback.
  *
@@ -113,11 +129,9 @@ function withPgrstRetry(baseFetch) {
 
 export function createClient(url, key, options) {
   const resolvedUrl = url || process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://kuklfnapbkmacvwxktbh.supabase.co';
-  const resolvedKey = key || process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-  if (!resolvedKey) {
-    console.warn('[FATAL] No Supabase key available - check SUPABASE_SERVICE_ROLE_KEY or NEXT_PUBLIC_SUPABASE_ANON_KEY');
-  }
+  // A caller that names a key gets that key. No key means the service-role
+  // key or a loud error, never the public anon key (2026-12-09).
+  const resolvedKey = key || requireServiceRoleKey('supabaseServerClient');
 
   // Thread the pre-execution-503 retry under every client built here (~all
   // API routes). If a caller supplied its own global.fetch, wrap it rather
@@ -126,7 +140,7 @@ export function createClient(url, key, options) {
   mergedOptions.global = { ...(mergedOptions.global || {}) };
   mergedOptions.global.fetch = withPgrstRetry(mergedOptions.global.fetch);
 
-  const client = originalCreateClient(resolvedUrl, resolvedKey || 'missing-key', mergedOptions);
+  const client = originalCreateClient(resolvedUrl, resolvedKey, mergedOptions);
 
   // Reference original getUser
   const originalGetUser = client.auth.getUser.bind(client.auth);
