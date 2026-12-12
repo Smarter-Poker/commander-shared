@@ -93,21 +93,79 @@ test('registering nothing unregisters, so a caller can turn it off', async () =>
     assert.deepEqual(await decodePdf417({}), { ok: false, reason: 'unsupported' });
 });
 
-test('the zxing adapter takes the longest barcode and loads its module once', async () => {
+test('the zxing adapter takes the longest barcode, uses textMode Plain, normalizes canvas to ImageData, and loads its module once', async () => {
     let loads = 0;
+    let receivedInput = null;
+    const fakeImageData = { data: new Uint8ClampedArray(16), width: 2, height: 2 };
+    const fakeCanvas = {
+        width: 2,
+        height: 2,
+        getContext(kind) {
+            assert.equal(kind, '2d');
+            return {
+                getImageData(x, y, w, h) {
+                    assert.deepEqual([x, y, w, h], [0, 0, 2, 2]);
+                    return fakeImageData;
+                },
+            };
+        },
+    };
     const decode = createZxingPdf417Decoder(async () => {
         loads++;
         return {
-            readBarcodes: async (_source, options) => {
+            readBarcodes: async (source, options) => {
+                receivedInput = source;
                 assert.deepEqual(options.formats, ['PDF417']);
                 assert.equal(options.tryHarder, true);
+                assert.equal(options.textMode, 'Plain');
                 return [{ text: 'SHORT' }, { text: PAYLOAD }];
             },
         };
     });
-    assert.deepEqual(await decode({}), { ok: true, value: PAYLOAD });
+    assert.deepEqual(await decode(fakeCanvas), { ok: true, value: PAYLOAD });
+    assert.equal(receivedInput, fakeImageData, 'canvas input must be normalized to ImageData for zxing-wasm');
     await decode({});
     assert.equal(loads, 1);
+});
+
+test('a transient loader failure in registerPdf417Fallback or createZxingPdf417Decoder recovers on retry', async () => {
+    // 1. Lazy fallback loader throwing once recovers on next call
+    let fallbackAttempts = 0;
+    registerPdf417Fallback(async () => {
+        fallbackAttempts += 1;
+        if (fallbackAttempts === 1) throw new Error('transient network error');
+        return async () => ({ ok: true, value: PAYLOAD });
+    }, { lazy: true });
+    assert.deepEqual(await decodePdf417({}), { ok: false, reason: 'unsupported' });
+    const recovered = await decodePdf417({});
+    assert.equal(recovered.ok, true);
+    assert.equal(recovered.value, PAYLOAD);
+    assert.equal(fallbackAttempts, 2);
+
+    // 2. Lazy fallback loader returning non-function resets so next call retries
+    resetPdf417ForTests();
+    let nonFnAttempts = 0;
+    registerPdf417Fallback(async () => {
+        nonFnAttempts += 1;
+        if (nonFnAttempts === 1) return null;
+        return async () => ({ ok: true, value: PAYLOAD });
+    }, { lazy: true });
+    assert.deepEqual(await decodePdf417({}), { ok: false, reason: 'unsupported' });
+    assert.equal((await decodePdf417({})).ok, true);
+    assert.equal(nonFnAttempts, 2);
+
+    // 3. createZxingPdf417Decoder resets readerPromise on rejection so next decode retries
+    let readerAttempts = 0;
+    const flakyZxing = createZxingPdf417Decoder(async () => {
+        readerAttempts += 1;
+        if (readerAttempts === 1) throw new Error('wasm chunk failed');
+        return {
+            readBarcodes: async () => [{ text: PAYLOAD }],
+        };
+    });
+    await assert.rejects(() => flakyZxing({}), /wasm chunk failed/);
+    assert.deepEqual(await flakyZxing({}), { ok: true, value: PAYLOAD });
+    assert.equal(readerAttempts, 2);
 });
 
 test('the zxing adapter reports an empty read and a module that is not a reader', async () => {
