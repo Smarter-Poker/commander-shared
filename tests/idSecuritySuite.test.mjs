@@ -5,6 +5,9 @@ import fs from 'node:fs';
 import {
     assessPortraitImageQuality,
     encodeWaiverSignatureCanvas,
+    locatePortraitFaceBox,
+    autoLevelPortraitRgba,
+    encodeIdPortraitPhoto,
 } from '../src/lib/idscan/ephemeralIdImage.mjs';
 import { decodeM280FlatbedFrame } from '../src/lib/idscan/m280Flatbed.mjs';
 import { parseAamva } from '../src/lib/idscan/aamva.mjs';
@@ -656,4 +659,298 @@ test('MemberDetailPanel enforces fail-closed View ID gating, PIN authorize_view,
     assert.doesNotMatch(panelSrc, /[\u2014\u2013]/, 'MemberDetailPanel must have zero em/en dashes');
     assert.doesNotMatch(panelSrc, /\p{Extended_Pictographic}/u, 'MemberDetailPanel must have zero emoji');
     assert.doesNotMatch(panelSrc, /\b\w+\.data\?\.\w+|\b\w+\.data\.[a-zA-Z_]/, 'MemberDetailPanel must never read raw .data.<field>');
+});
+
+// ---------------------------------------------------------------------------
+// SMART FACE-CENTERING PORTRAIT CROP & BOUNDED LIGHTING AUTO-LEVEL (ITEM #8)
+// ---------------------------------------------------------------------------
+
+test('locatePortraitFaceBox centers on off-center skin faces, monochrome portraits, precomputed faceBox, and falls back cleanly', () => {
+    const BASELINE = { xRatio: 0.03, yRatio: 0.16, wRatio: 0.30, hRatio: 0.66 };
+
+    // 1. Invalid / empty / uniform inputs fall back cleanly to exact baseline
+    assert.deepEqual(locatePortraitFaceBox(null), BASELINE);
+    assert.deepEqual(locatePortraitFaceBox({ width: 8, height: 8 }), BASELINE);
+    assert.deepEqual(locatePortraitFaceBox({ width: 892, height: 564 }), BASELINE);
+    const blankCard = makeRgba(200, 128, () => [235, 238, 242]);
+    assert.deepEqual(locatePortraitFaceBox({ rgba: blankCard.data, width: 200, height: 128 }), BASELINE);
+
+    // 2. Off-center skin-tone face in an 892x564 US DL (face centered at x=250, y=300, 70x90)
+    //    Static baseline crop (x: 27..294) would put x=250 near the far right edge!
+    const cardW = 400;
+    const cardH = 252;
+    const faceCx = 112; // xRatio = 0.28 (shifted right inside 0.01..0.43 ROI)
+    const faceCy = 136; // yRatio = 0.54 (shifted down inside 0.10..0.90 ROI)
+    const skinCard = makeRgba(cardW, cardH, (x, y) => {
+        const dx = (x - faceCx) / 18;
+        const dy = (y - faceCy) / 24;
+        if (dx * dx + dy * dy <= 1) return [208, 152, 122]; // YCbCr skin tone (Cb~104, Cr~157)
+        return [215, 224, 238]; // light blue-gray ID background
+    });
+    const skinBox = locatePortraitFaceBox({ rgba: skinCard.data, width: cardW, height: cardH }, { idType: 'drivers_license' });
+    const cropCenterX = (skinBox.xRatio + skinBox.wRatio / 2) * cardW;
+    const cropPixelW = skinBox.wRatio * cardW;
+    const cropPixelH = skinBox.hRatio * cardH;
+    const aspect = cropPixelW / cropPixelH;
+    assert.ok(Math.abs(cropCenterX - faceCx) <= 8, `crop must center horizontally on face (expected ~${faceCx}, got ${cropCenterX.toFixed(1)})`);
+    assert.ok(skinBox.yRatio * cardH < faceCy - 24, 'crop must leave headroom above forehead');
+    assert.ok((skinBox.yRatio + skinBox.hRatio) * cardH > faceCy + 24, 'crop must include shoulders below chin');
+    assert.ok(aspect >= 0.65 && aspect <= 0.85, `expected ~3:4 portrait aspect, got ${aspect.toFixed(2)}`);
+    assert.ok(skinBox.xRatio >= 0 && skinBox.yRatio >= 0 && skinBox.xRatio + skinBox.wRatio <= 1 && skinBox.yRatio + skinBox.hRatio <= 1);
+    // Caller buffer must stay untouched
+    assert.equal(skinCard.data[0], 215);
+
+    // 3. Grayscale / monochrome laser-engraved ID portrait (Cb=128, Cr=128 -> contrast fallback)
+    const monoCx = 96;
+    const monoCy = 120;
+    const monoCard = makeRgba(cardW, cardH, (x, y) => {
+        const inSubject = x >= monoCx - 22 && x <= monoCx + 22 && y >= monoCy - 36 && y <= monoCy + 42;
+        return inSubject ? [80, 80, 80] : [235, 235, 235];
+    });
+    const monoBox = locatePortraitFaceBox({ rgba: monoCard.data, width: cardW, height: cardH }, { idType: 'military_id' });
+    const monoCenterX = (monoBox.xRatio + monoBox.wRatio / 2) * cardW;
+    assert.ok(Math.abs(monoCenterX - monoCx) <= 8, `monochrome portrait must center on subject (expected ~${monoCx}, got ${monoCenterX.toFixed(1)})`);
+    assert.notDeepEqual(monoBox, BASELINE);
+
+    // 4. Precomputed FaceDetector faceBox (both pixel rect and normalized ratio rect) clamped to card bounds
+    const pixelFb = locatePortraitFaceBox(
+        { width: 892, height: 564 },
+        { faceBox: { x: 140, y: 150, width: 90, height: 110 } },
+    );
+    const fbCenterX = (pixelFb.xRatio + pixelFb.wRatio / 2) * 892;
+    assert.ok(Math.abs(fbCenterX - 185) <= 2, `pixel faceBox must center at x=185, got ${fbCenterX.toFixed(1)}`);
+    assert.ok(pixelFb.yRatio * 564 < 150 && (pixelFb.yRatio + pixelFb.hRatio) * 564 > 260);
+
+    // Near top-left corner edge -> clamped cleanly inside [0, 1]
+    const edgeFb = locatePortraitFaceBox(
+        { width: 892, height: 564 },
+        { faceBox: { x: 2, y: 2, width: 80, height: 100 } },
+    );
+    assert.ok(edgeFb.xRatio >= 0 && edgeFb.yRatio >= 0);
+    assert.ok(edgeFb.xRatio + edgeFb.wRatio <= 1 && edgeFb.yRatio + edgeFb.hRatio <= 1);
+
+    // Normalized faceBox + passport preset
+    const normFb = locatePortraitFaceBox(
+        { width: 800, height: 560 },
+        { idType: 'passport', faceBox: { xRatio: 0.12, yRatio: 0.25, wRatio: 0.14, hRatio: 0.24 } },
+    );
+    assert.ok(normFb.xRatio >= 0 && normFb.xRatio + normFb.wRatio <= 1);
+
+    // 5. Canvas input reads via getImageData and wipes owned ImageData.data in finally
+    let leakedImgData = null;
+    const canvasInput = {
+        width: cardW,
+        height: cardH,
+        getContext: () => ({
+            getImageData: (sx, sy, cw, ch) => {
+                const buf = new Uint8ClampedArray(cw * ch * 4);
+                for (let y = 0; y < ch; y += 1) {
+                    for (let x = 0; x < cw; x += 1) {
+                        const s = ((sy + y) * cardW + (sx + x)) * 4;
+                        const d = (y * cw + x) * 4;
+                        buf[d] = skinCard.data[s];
+                        buf[d + 1] = skinCard.data[s + 1];
+                        buf[d + 2] = skinCard.data[s + 2];
+                        buf[d + 3] = 255;
+                    }
+                }
+                leakedImgData = buf;
+                return { data: buf, width: cw, height: ch };
+            },
+        }),
+    };
+    const canvasBox = locatePortraitFaceBox(canvasInput);
+    assert.ok(Math.abs((canvasBox.xRatio + canvasBox.wRatio / 2) * cardW - faceCx) <= 8);
+    assert.ok(leakedImgData && leakedImgData.every((b) => b === 0), 'owned canvas pixel buffer must be zeroed in finally');
+});
+
+test('autoLevelPortraitRgba skips well-exposed/uniform portraits, lifts dim/low-contrast images with bounded gain/gamma, and preserves highlight rolloff', () => {
+    const meanLumaOf = (rgba, w, h) => {
+        let sum = 0;
+        for (let i = 0; i < w * h; i += 1) {
+            const off = i * 4;
+            sum += 0.299 * rgba[off] + 0.587 * rgba[off + 1] + 0.114 * rgba[off + 2];
+        }
+        return sum / (w * h);
+    };
+
+    // Invalid inputs -> null
+    assert.equal(autoLevelPortraitRgba(null, 32, 32), null);
+    assert.equal(autoLevelPortraitRgba(new Uint8ClampedArray(16), 32, 32), null);
+
+    // 1. Uniform / blank frame -> untouched copy
+    const flat = makeRgba(32, 32, () => [90, 90, 90]);
+    const flatOut = autoLevelPortraitRgba(flat.data, 32, 32);
+    assert.deepEqual(Array.from(flatOut), Array.from(flat.data));
+
+    // 2. Well-exposed portrait (span >= 210, meanLuma ~135) -> exact no-op
+    const wellExposed = makeRgba(40, 40, (x, y) => {
+        // Even horizontal ramp 8..247: p2=8, p98=247 -> span 239, mean ~128.
+        // (A diagonal x+y ramp is triangular, so its 2-98% span is only ~190.)
+        const v = Math.round(8 + (x / 39) * 239);
+        return [v, v, v];
+    });
+    const wellOut = autoLevelPortraitRgba(wellExposed.data, 40, 40);
+    assert.deepEqual(Array.from(wellOut), Array.from(wellExposed.data), 'well-exposed portrait must remain unchanged');
+
+    // 3. Dim / underexposed portrait (meanLuma ~60, span ~70) -> lifted cleanly & input untouched
+    const dim = makeRgba(40, 40, (x, y) => {
+        const base = 30 + Math.round(((x + y) / 78) * 60);
+        return [base + 14, base + 2, Math.max(0, base - 8)];
+    });
+    const dimBefore = meanLumaOf(dim.data, 40, 40);
+    const dimCopy = new Uint8ClampedArray(dim.data);
+    const dimOut = autoLevelPortraitRgba(dim.data, 40, 40);
+    const dimAfter = meanLumaOf(dimOut, 40, 40);
+    assert.deepEqual(Array.from(dim.data), Array.from(dimCopy), 'autoLevelPortraitRgba must not mutate caller rgba');
+    assert.ok(dimAfter > dimBefore + 25, `dim portrait must lift meaningfully (before=${dimBefore.toFixed(1)}, after=${dimAfter.toFixed(1)})`);
+    assert.ok(dimAfter < 175, `bounded gain/gamma must prevent over-brightening (after=${dimAfter.toFixed(1)})`);
+
+    // 4. Overexposed / bright portrait (meanLuma ~205) -> tamed modestly with soft highlight rolloff <= 254
+    const bright = makeRgba(40, 40, (x, y) => {
+        const v = 165 + Math.round(((x + y) / 78) * 85); // 165..250, mean ~207
+        return [v, v, v];
+    });
+    const brightBefore = meanLumaOf(bright.data, 40, 40);
+    const brightOut = autoLevelPortraitRgba(bright.data, 40, 40);
+    const brightAfter = meanLumaOf(brightOut, 40, 40);
+    assert.ok(brightAfter < brightBefore - 15, `overexposed portrait must tame down (before=${brightBefore.toFixed(1)}, after=${brightAfter.toFixed(1)})`);
+    assert.ok(brightOut.every((v, idx) => (idx % 4 === 3 ? v === 255 : v <= 250)), 'highlight rolloff above 235 must prevent hard 255 clipping');
+
+    // 5. Low-contrast neutral grayscale haze -> stretched with zero color cast (R === G === B)
+    const hazy = makeRgba(40, 40, (x, y) => {
+        const v = 90 + Math.round(((x + y) / 78) * 70); // span 70, mean 125
+        return [v, v, v];
+    });
+    const hazyOut = autoLevelPortraitRgba(hazy.data, 40, 40);
+    let minV = 255;
+    let maxV = 0;
+    for (let i = 0; i < 40 * 40; i += 1) {
+        const off = i * 4;
+        assert.equal(hazyOut[off], hazyOut[off + 1], 'grayscale leveling must not introduce R-G color cast');
+        assert.equal(hazyOut[off], hazyOut[off + 2], 'grayscale leveling must not introduce R-B color cast');
+        if (hazyOut[off] < minV) minV = hazyOut[off];
+        if (hazyOut[off] > maxV) maxV = hazyOut[off];
+    }
+    const stretchedSpan = maxV - minV;
+    assert.ok(stretchedSpan > 90 && stretchedSpan <= Math.ceil(70 * 1.65) + 4, `gain must be bounded <= 1.65 (span=${stretchedSpan})`);
+});
+
+test('encodeIdPortraitPhoto defaults to smartCenter + autoLevel, supports opt-out, and wipes all buffers on success or error', async () => {
+    const prevDocument = globalThis.document;
+    const prevImageData = globalThis.ImageData;
+    const createdCanvases = [];
+    const paintedBuffers = [];
+    let failEncode = false;
+
+    class MockImageData {
+        constructor(data, width, height) {
+            this.data = data;
+            this.width = width;
+            this.height = height;
+        }
+    }
+
+    globalThis.ImageData = MockImageData;
+    globalThis.document = {
+        createElement: () => {
+            const c = {
+                width: 0,
+                height: 0,
+                drawCalls: [],
+                _pixels: null,
+                getContext: () => ({
+                    imageSmoothingEnabled: true,
+                    imageSmoothingQuality: 'high',
+                    createImageData: (w, h) => new MockImageData(new Uint8ClampedArray(w * h * 4), w, h),
+                    putImageData: (imgData) => {
+                        paintedBuffers.push(imgData.data);
+                        c._pixels = new Uint8ClampedArray(imgData.data);
+                    },
+                    getImageData: (_sx, _sy, cw, ch) => {
+                        const out = new Uint8ClampedArray(cw * ch * 4);
+                        for (let i = 0; i < cw * ch; i += 1) {
+                            const v = 35 + (i % 50);
+                            out[i * 4] = v;
+                            out[i * 4 + 1] = v;
+                            out[i * 4 + 2] = v;
+                            out[i * 4 + 3] = 255;
+                        }
+                        paintedBuffers.push(out);
+                        return new MockImageData(out, cw, ch);
+                    },
+                    drawImage: (...args) => { c.drawCalls.push(args); },
+                }),
+                toDataURL: () => {
+                    if (failEncode) throw new Error('jpeg-encode-failed');
+                    return 'data:image/jpeg;base64,/9j/SMARTPORTRAIT==';
+                },
+            };
+            createdCanvases.push(c);
+            return c;
+        },
+    };
+
+    try {
+        // Off-center face card (400x252, face centered at x=112)
+        const card = makeRgba(400, 252, (x, y) => {
+            const dx = (x - 112) / 18;
+            const dy = (y - 136) / 24;
+            return dx * dx + dy * dy <= 1 ? [208, 152, 122] : [220, 226, 238];
+        });
+
+        // Default: smartCenter=true, autoLevel=true -> crop shifts right of baseline 0.03*400=12
+        const url1 = encodeIdPortraitPhoto(card, { idType: 'drivers_license' });
+        assert.equal(url1, 'data:image/jpeg;base64,/9j/SMARTPORTRAIT==');
+        const smartOutCanvas = createdCanvases[createdCanvases.length - 1];
+        const [, smartSx] = smartOutCanvas.drawCalls[0];
+        assert.ok(smartSx > 30, `smartCenter should shift sx right toward face (got ${smartSx})`);
+
+        // Opt-out: smartCenter=false, autoLevel=false -> uses baseline sx=round(400*0.03)=12
+        createdCanvases.length = 0;
+        const url2 = encodeIdPortraitPhoto(card, { smartCenter: false, autoLevel: false });
+        assert.equal(url2, 'data:image/jpeg;base64,/9j/SMARTPORTRAIT==');
+        const staticOutCanvas = createdCanvases[createdCanvases.length - 1];
+        const [, staticSx] = staticOutCanvas.drawCalls[0];
+        assert.equal(staticSx, Math.round(400 * 0.03));
+
+        // Failure path: toDataURL throws -> returns null and still wipes every buffer & canvas
+        failEncode = true;
+        assert.equal(encodeIdPortraitPhoto(card, { idType: 'passport' }), null);
+
+        for (const c of createdCanvases) {
+            assert.equal(c.width, 0, 'temp canvas width must collapse to 0');
+            assert.equal(c.height, 0, 'temp canvas height must collapse to 0');
+        }
+        for (const buf of paintedBuffers) {
+            assert.equal(buf.every((b) => b === 0), true, 'every intermediate Uint8ClampedArray must be wiped to 0 in finally');
+        }
+    } finally {
+        if (prevDocument === undefined) delete globalThis.document;
+        else globalThis.document = prevDocument;
+        if (prevImageData === undefined) delete globalThis.ImageData;
+        else globalThis.ImageData = prevImageData;
+    }
+});
+
+test('IdCaptureModal forwards { idType } to encodeIdPortraitPhoto while assessing portrait quality on pre-leveled input', () => {
+    assert.match(captureSrc, /encodeIdPortraitPhoto\(front,\s*\{\s*idType:\s*effectiveIdType\s*\}\)/);
+    assert.match(captureSrc, /encodeIdPortraitPhoto\(rotatedCanvas,\s*\{\s*idType:\s*effectiveIdType\s*\}\)/);
+    assert.match(captureSrc, /assessPortraitImageQuality\(front,\s*PORTRAIT_REGION\)/);
+    assert.match(captureSrc, /assessPortraitImageQuality\(rotatedCanvas,\s*PORTRAIT_REGION\)/);
+});
+
+test('MemberDetailPanel supports Temporary Paper ID (30-Day) and optional onReplaceLostCard action while preserving strict 4-digit PIN rules', () => {
+    assert.match(panelSrc, /<option value="temporary_paper_id">Temporary Paper ID \(30-Day\)<\/option>/);
+    assert.match(panelSrc, /onReplaceLostCard = null,/);
+    assert.match(panelSrc, /typeof onReplaceLostCard === 'function'/);
+    assert.match(panelSrc, /data-testid="member-detail-replace-lost-card-button"/);
+    assert.match(panelSrc, /onClick=\{\(\) => onReplaceLostCard\(activeMember\)\}/);
+    assert.match(panelSrc, /Lost \/ Stolen Card/);
+
+    // PR #190 strict 4-digit PIN preservation guard
+    assert.match(panelSrc, /const PIN_LENGTH = 4;/);
+    assert.match(panelSrc, /const PIN_DIGITS_REGEX = \/\^\\d\{4\}\$\/;/);
+    assert.match(panelSrc, /maxLength=\{4\}/);
+    assert.doesNotMatch(panelSrc, /maxLength=\{6\}/);
 });

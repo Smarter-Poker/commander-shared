@@ -432,3 +432,120 @@ test('parseMrz splits bare \\r swipe lines and normalizes 1-2 trailing < fillers
     assert.equal(parseMrz(`${ICAO_TD1_L1}\n${ICAO_TD1_L2}\n${ICAO_TD1_L3}X`, { now: REF_NOW }).ok, false);
     assert.equal(parseMrz(`${ICAO_TD1_L1.slice(0, 29)}\n${ICAO_TD1_L2}\n${ICAO_TD1_L3}`, { now: REF_NOW }).ok, false);
 });
+
+// ---------------------------------------------------------------------------
+// ICAO DOC 9303 PART 6 TD2 (2 LINES x 36 CHARS) TRAVEL / NATIONAL ID CARDS
+// ---------------------------------------------------------------------------
+
+// Official ICAO Doc 9303 Part 6 TD2 Specimen
+const ICAO_TD2_L1 = 'I<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<';
+const ICAO_TD2_L2 = 'D231458907UTO7408122F1204159<<<<<<<6';
+
+function buildTd2({
+    docCode = 'ID',
+    issuing = 'FRA',
+    surname = 'MOREAU',
+    given = 'CLAIRE<SOPHIE',
+    docNum = 'A94346793',
+    nationality = 'FRA',
+    dob = '910514',
+    sex = 'F',
+    expiry = '310514',
+    optData = '<<<<<<<',
+} = {}) {
+    const l1 = `${docCode}${issuing}${surname}<<${given}`.padEnd(36, '<').slice(0, 36);
+    const docField = docNum.padEnd(9, '<').slice(0, 9);
+    const docCheck = String(computeMrzCheckDigit(docField));
+    const dobCheck = String(computeMrzCheckDigit(dob));
+    const expCheck = String(computeMrzCheckDigit(expiry));
+    const optField = optData.padEnd(7, '<').slice(0, 7);
+    const compositeInput = `${docField}${docCheck}${dob}${dobCheck}${expiry}${expCheck}${optField}`;
+    const compositeCheck = String(computeMrzCheckDigit(compositeInput));
+    const l2 = `${docField}${docCheck}${nationality}${dob}${dobCheck}${sex}${expiry}${expCheck}${optField}${compositeCheck}`;
+    assert.equal(l1.length, 36);
+    assert.equal(l2.length, 36);
+    return `${l1}\n${l2}`;
+}
+
+test('parseMrz decodes ICAO 9303 TD2 (2x36) official specimen, 72-char swipe, trailing filler drift, OCR confusables, and extended doc numbers', () => {
+    // 1. Official ICAO Doc 9303 Part 6 specimen
+    const spec = parseMrz(`${ICAO_TD2_L1}\n${ICAO_TD2_L2}`, { now: REF_NOW });
+    assert.equal(spec.ok, true);
+    assert.equal(spec.fields.id_type, 'id_card');
+    assert.equal(spec.fields.id_number, 'D23145890');
+    assert.equal(spec.fields.id_state, 'UTO');
+    assert.equal(spec.fields.last_name, 'Eriksson');
+    assert.equal(spec.fields.first_name, 'Anna');
+    assert.equal(spec.fields.middle_name, 'Maria');
+    assert.equal(spec.fields.date_of_birth, '1974-08-12');
+    assert.equal(spec.fields.id_expiry, '2012-04-15');
+    assert.equal(spec.meta.source, 'mrz');
+    assert.equal(spec.meta.format, 'TD2');
+    assert.equal(spec.meta.checkDigitsValid, true);
+    assert.equal(spec.meta.nationality, 'UTO');
+    assert.equal(spec.meta.sex, 'F');
+    assert.equal(spec.confidence, 100);
+
+    // 2. Single-line 72-char concatenated swipe & bare \r
+    const swipe72 = parseMrz(`${ICAO_TD2_L1}${ICAO_TD2_L2}`, { now: REF_NOW });
+    assert.equal(swipe72.ok, true);
+    assert.equal(swipe72.meta.format, 'TD2');
+    assert.equal(swipe72.fields.id_number, 'D23145890');
+    assert.equal(parseMrz(`${ICAO_TD2_L1}\r${ICAO_TD2_L2}`, { now: REF_NOW }).ok, true);
+
+    // 3. Embedded in national ID VIZ OCR via parseLicenceFace & looksLikeLicenceFace
+    const fraCard = `CARTE NATIONALE D'IDENTITE\n${buildTd2({})}`;
+    assert.equal(looksLikeMrz(fraCard), true);
+    assert.equal(looksLikeLicenceFace(fraCard), true);
+    const fraParsed = parseLicenceFace(fraCard);
+    assert.equal(fraParsed.ok, true);
+    assert.equal(fraParsed.fields.id_type, 'id_card');
+    assert.equal(fraParsed.fields.id_state, 'FRA');
+    assert.equal(fraParsed.fields.id_number, 'A94346793');
+    assert.equal(fraParsed.fields.last_name, 'Moreau');
+    assert.equal(fraParsed.fields.first_name, 'Claire');
+    assert.equal(fraParsed.fields.middle_name, 'Sophie');
+    assert.equal(fraParsed.fields.date_of_birth, '1991-05-14');
+    assert.equal(fraParsed.fields.id_expiry, '2031-05-14');
+    assert.equal(fraParsed.meta.format, 'TD2');
+
+    // 4. Trailing '<' filler drift on TD2 Line 1 (len 34..38)
+    for (const l1Variant of [ICAO_TD2_L1.slice(0, 34), ICAO_TD2_L1.slice(0, 35), `${ICAO_TD2_L1}<`, `${ICAO_TD2_L1}<<`]) {
+        const res = parseMrz(`${l1Variant}\n${ICAO_TD2_L2}`, { now: REF_NOW });
+        assert.equal(res.ok, true, `expected TD2 L1 len ${l1Variant.length} to parse`);
+        assert.equal(res.meta.format, 'TD2');
+    }
+
+    // 5. OCR confusable recovery on TD2 numeric fields
+    const [fl1, fl2] = buildTd2({ docNum: '560123458', dob: '850815', expiry: '310215' }).split('\n');
+    const corruptFl2 = `56O123458${fl2[9]}${fl2.slice(10, 13)}BSOBIS${fl2[19]}${fl2[20]}3LOZLS${fl2.slice(27)}`;
+    const rec = parseMrz(`${fl1}\n${corruptFl2}`, { now: REF_NOW });
+    assert.equal(rec.ok, true);
+    assert.equal(rec.fields.id_number, '560123458');
+    assert.equal(rec.fields.date_of_birth, '1985-08-15');
+    assert.equal(rec.fields.id_expiry, '2031-02-15');
+
+    // 6. Extended >9 char TD2 document number (docCheck === '<' + overflow in optional data 28..34)
+    const extDoc = 'D23145890ABC';
+    const extCheck = String(computeMrzCheckDigit(extDoc));
+    const optExt = `${extDoc.slice(9)}${extCheck}<<<`; // 3 + 1 + 3 = 7 chars
+    const dob = '910514';
+    const dobCheck = String(computeMrzCheckDigit(dob));
+    const exp = '310514';
+    const expCheck = String(computeMrzCheckDigit(exp));
+    const compIn = `${extDoc.slice(0, 9)}<${dob}${dobCheck}${exp}${expCheck}${optExt}`;
+    const compCheck = String(computeMrzCheckDigit(compIn));
+    const extL2 = `${extDoc.slice(0, 9)}<FRA${dob}${dobCheck}F${exp}${expCheck}${optExt}${compCheck}`;
+    const extRes = parseMrz(`${fl1}\n${extL2}`, { now: REF_NOW });
+    assert.equal(extRes.ok, true);
+    assert.equal(extRes.fields.id_number, extDoc);
+    assert.equal(extRes.meta.format, 'TD2');
+
+    // 7. Rejects bad check digits, impossible dates, and invalid line lengths
+    assert.equal(parseMrz(`${ICAO_TD2_L1}\n${ICAO_TD2_L2.slice(0, 9)}8${ICAO_TD2_L2.slice(10)}`, { now: REF_NOW }).ok, false);
+    assert.equal(parseMrz(`${ICAO_TD2_L1}\n${ICAO_TD2_L2.slice(0, 19)}9${ICAO_TD2_L2.slice(20)}`, { now: REF_NOW }).ok, false);
+    assert.equal(parseMrz(`${ICAO_TD2_L1}\n${ICAO_TD2_L2.slice(0, 27)}4${ICAO_TD2_L2.slice(28)}`, { now: REF_NOW }).ok, false);
+    assert.equal(parseMrz(`${ICAO_TD2_L1}\n${ICAO_TD2_L2.slice(0, 35)}9`, { now: REF_NOW }).ok, false);
+    assert.equal(parseMrz(buildTd2({ dob: '900231' }), { now: REF_NOW }).ok, false);
+    assert.equal(parseMrz(`${ICAO_TD2_L1.slice(0, 33)}\n${ICAO_TD2_L2}`, { now: REF_NOW }).ok, false);
+});

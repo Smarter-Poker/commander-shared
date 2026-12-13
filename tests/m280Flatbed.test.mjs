@@ -881,3 +881,214 @@ test('createM280FlatbedScanner startPolling enforces pollInFlight re-entrancy gu
     assert.ok(statePolls >= 1, 'polling must execute GET_STATE');
     assert.equal(maxConcurrent, 1, 'pollInFlight guard must prevent overlapping USB GET_STATE transfers');
 });
+
+test('createM280FlatbedScanner exposes cardDetected/hasError/lastStatusRaw and enforces settle + lift-to-rearm auto-trigger state machine', async () => {
+    // Start with a card ALREADY resting on the glass at connect time:
+    // 0x0015 = READY_LED (0x01) | CARD_DET (0x04) | CAM_INIT (0x10)
+    let statusWord = 0x0015;
+    const totalBytes = M280_RAW_WIDTH * M280_RAW_HEIGHT * 2;
+    let sentOffset = 0;
+
+    const mockDevice = {
+        vendorId: M280_USB_VENDOR_ID,
+        productId: 0x0282,
+        opened: false,
+        configuration: { configurationValue: 1 },
+        open: async () => { mockDevice.opened = true; },
+        close: async () => { mockDevice.opened = false; },
+        claimInterface: async () => {},
+        releaseInterface: async () => {},
+        controlTransferIn: async (setup) => {
+            if (setup.request === M280_COMMANDS.GET_STATE) {
+                const buf = new Uint8Array([statusWord & 0xFF, (statusWord >> 8) & 0xFF]);
+                return { status: 'ok', data: new DataView(buf.buffer) };
+            }
+            const buf = Uint8Array.from(Buffer.from('00310069037c0234018e0000017c011000000000', 'hex'));
+            return { status: 'ok', data: new DataView(buf.buffer) };
+        },
+        controlTransferOut: async (setup) => {
+            if (setup.request === M280_COMMANDS.START_CAPTURE) sentOffset = 0;
+            return { status: 'ok' };
+        },
+        transferIn: async (_ep, want) => {
+            const len = Math.min(want, totalBytes - sentOffset);
+            const buf = new Uint8Array(len).fill(0x88);
+            sentOffset += len;
+            return { status: 'ok', data: new DataView(buf.buffer) };
+        },
+    };
+    const mockUsb = {
+        requestDevice: async () => mockDevice,
+        getDevices: async () => [mockDevice],
+        addEventListener: () => {},
+        removeEventListener: () => {},
+    };
+
+    const statusSnapshots = [];
+    let autoTriggers = 0;
+    let buttonPresses = 0;
+    const scanner = createM280FlatbedScanner({
+        usb: mockUsb,
+        pollMs: 15,
+        autoTrigger: true,
+        autoTriggerSettleMs: 60,
+        onStatusChange: (s) => statusSnapshots.push(s),
+        onCardDetected: () => { autoTriggers += 1; },
+        onCaptureButton: () => { buttonPresses += 1; },
+    });
+
+    // Initial state carries cardDetected, hasError, lastStatusRaw
+    const init = scanner.getState();
+    assert.equal(init.cardDetected, false);
+    assert.equal(init.hasError, false);
+    assert.equal(init.lastStatusRaw, 0);
+
+    // 1. Connect with card already on glass: MUST NOT surprise-fire even after > settleMs
+    const conn = await scanner.connect();
+    assert.equal(conn.ok, true);
+    assert.equal(conn.state.cardDetected, true);
+    assert.equal(conn.state.hasError, false);
+    assert.equal(conn.state.lastStatusRaw, 0x0015);
+    await new Promise((r) => setTimeout(r, 110));
+    assert.equal(autoTriggers, 0, 'card already present on connect must not trigger until lifted');
+
+    // 2. Lift card (0x0011) -> re-arms; brief touch shorter than settleMs -> must not fire
+    statusWord = 0x0011;
+    await new Promise((r) => setTimeout(r, 35));
+    assert.equal(scanner.getState().cardDetected, false);
+    assert.equal(scanner.getState().lastStatusRaw, 0x0011);
+
+    statusWord = 0x0015;
+    await new Promise((r) => setTimeout(r, 25)); // < 60ms settle
+    statusWord = 0x0011;
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(autoTriggers, 0, 'card lifted before autoTriggerSettleMs must not fire');
+
+    // 3. Place card and leave steady >= 60ms -> fires EXACTLY ONCE (no double-fire while resting)
+    statusWord = 0x0015;
+    await new Promise((r) => setTimeout(r, 140));
+    assert.equal(autoTriggers, 1, 'settled card must trigger once');
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(autoTriggers, 1, 'resting card must never double-fire until lifted');
+
+    // 4. Lift and place again while hasError (bit 9 = 0x0200) -> blocked until error clears
+    statusWord = 0x0011;
+    await new Promise((r) => setTimeout(r, 35));
+    statusWord = 0x0215; // CamInit + CardDet + FPGA_ERR
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(scanner.getState().hasError, true);
+    assert.equal(autoTriggers, 1, 'hasError must block auto-trigger');
+
+    // Clear error while card still present -> settles cleanly and triggers second time
+    statusWord = 0x0015;
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(scanner.getState().hasError, false);
+    assert.equal(autoTriggers, 2);
+
+    // 5. Lift, re-place, then run manual captureRawFrame() mid-settle -> disarms resting card
+    statusWord = 0x0011;
+    await new Promise((r) => setTimeout(r, 35));
+    statusWord = 0x0015;
+    await new Promise((r) => setTimeout(r, 20));
+    const capRes = await scanner.captureRawFrame();
+    assert.equal(capRes.ok, true);
+    capRes.rgba.fill(0);
+    await new Promise((r) => setTimeout(r, 110));
+    assert.equal(autoTriggers, 2, 'manual captureRawFrame must disarm resting card until lifted');
+
+    // 6. Lift, re-place with captureButtonPressed (0x001D) -> button fires, auto-trigger disarmed
+    statusWord = 0x0011;
+    await new Promise((r) => setTimeout(r, 35));
+    statusWord = 0x001D; // READY | CARD_DET | CAPTURE_BUTTON | CAM_INIT
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(buttonPresses, 1);
+    statusWord = 0x0015; // button released, card still resting
+    await new Promise((r) => setTimeout(r, 110));
+    assert.equal(autoTriggers, 2, 'physical capture button must disarm resting card until lifted');
+
+    // 7. setAutoTrigger(false) -> setAutoTrigger(true) while card resting -> stays disarmed until lifted
+    scanner.setAutoTrigger(false);
+    statusWord = 0x0011;
+    await new Promise((r) => setTimeout(r, 35));
+    statusWord = 0x0015;
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(autoTriggers, 2, 'auto-trigger disabled must not fire');
+    scanner.setAutoTrigger(true); // card already sitting on glass!
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(autoTriggers, 2, 'enabling setAutoTrigger while card sits on glass must require lift');
+
+    // Lift and place -> now triggers #3!
+    statusWord = 0x0011;
+    await new Promise((r) => setTimeout(r, 35));
+    statusWord = 0x0015;
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(autoTriggers, 3);
+
+    // 8. Disconnect clears status fields cleanly
+    await scanner.disconnect();
+    const afterDisc = scanner.getState();
+    assert.equal(afterDisc.cardDetected, false);
+    assert.equal(afterDisc.hasError, false);
+    assert.equal(afterDisc.lastStatusRaw, 0);
+    assert.ok(statusSnapshots.length >= 4);
+    await scanner.dispose();
+});
+
+test('createSharedFlatbedSession routes onCardDetected to highest-priority subscriber and exposes setAutoTrigger', async () => {
+    let statusWord = 0x0011; // empty glass on connect
+    const mockDevice = {
+        vendorId: M280_USB_VENDOR_ID,
+        productId: 0x0282,
+        opened: false,
+        configuration: { configurationValue: 1 },
+        open: async () => { mockDevice.opened = true; },
+        close: async () => { mockDevice.opened = false; },
+        claimInterface: async () => {},
+        releaseInterface: async () => {},
+        controlTransferIn: async (setup) => {
+            if (setup.request === M280_COMMANDS.GET_STATE) {
+                const buf = new Uint8Array([statusWord & 0xFF, (statusWord >> 8) & 0xFF]);
+                return { status: 'ok', data: new DataView(buf.buffer) };
+            }
+            const buf = Uint8Array.from(Buffer.from('00310069037c0234018e0000017c011000000000', 'hex'));
+            return { status: 'ok', data: new DataView(buf.buffer) };
+        },
+        controlTransferOut: async () => ({ status: 'ok' }),
+    };
+    const mockUsb = {
+        requestDevice: async () => mockDevice,
+        getDevices: async () => [mockDevice],
+        addEventListener: () => {},
+        removeEventListener: () => {},
+    };
+
+    const shared = createSharedFlatbedSession({ usb: mockUsb, pollMs: 15, autoTrigger: false, autoTriggerSettleMs: 45 });
+    let pageTriggers = 0;
+    let modalTriggers = 0;
+
+    const unsubPage = shared.subscribe({ priority: 1, onCardDetected: () => { pageTriggers += 1; } });
+    assert.equal((await shared.connect()).ok, true);
+
+    // Enable auto-trigger via session API
+    shared.setAutoTrigger(true);
+    const unsubModal = shared.subscribe({ priority: 10, onCardDetected: () => { modalTriggers += 1; } });
+
+    // Drop card -> routes ONLY to modal (priority 10)
+    statusWord = 0x0015;
+    await new Promise((r) => setTimeout(r, 110));
+    assert.equal(modalTriggers, 1);
+    assert.equal(pageTriggers, 0);
+
+    // Lift card, close modal, drop next card -> routes to page (priority 1)
+    statusWord = 0x0011;
+    await new Promise((r) => setTimeout(r, 35));
+    unsubModal();
+
+    statusWord = 0x0015;
+    await new Promise((r) => setTimeout(r, 110));
+    assert.equal(modalTriggers, 1);
+    assert.equal(pageTriggers, 1);
+
+    unsubPage();
+    await shared.dispose();
+});

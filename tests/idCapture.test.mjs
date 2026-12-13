@@ -511,7 +511,7 @@ test('IdCaptureModal tracks frontOrientationRef for 180-deg rotated front captur
     const helperBody = src.slice(helperIdx, src.indexOf('function withTimeout', helperIdx));
     assert.match(helperBody, /buildRotated180Canvas\(srcCanvas\)/);
     assert.match(helperBody, /encodeEphemeralIdCanvas\(rotatedCanvas\)/);
-    assert.match(helperBody, /encodeIdPortraitPhoto\(rotatedCanvas\)/);
+    assert.match(helperBody, /encodeIdPortraitPhoto\(rotatedCanvas,\s*\{\s*idType:/);
     assert.match(helperBody, /finally\s*\{[\s\S]*wipe\(rgbaCopy\);[\s\S]*collapseCanvas\(rotatedCanvas\);[\s\S]*collapseCanvas\(srcCanvas\);/);
 
     // Reset orientation on destroyImages, front retake, and goToBack

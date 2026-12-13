@@ -644,3 +644,88 @@ test('supports spaced multi-group DL numbers (NY/PA/FL/WI), careful ID label, an
     assert.equal(looksLikeLicenceFace('4d 12345678\n4b 08/15/2029\n1 SMITH'), true);
     assert.equal(looksLikeLicenceFace('1 SMITH\n4D 12345678\n4B 08/15/2029'), true);
 });
+
+// ---------------------------------------------------------------------------
+// NON-STANDARD IDS: INTERNATIONAL DATES & DOD / UNIFORMED SERVICES IDS
+// ---------------------------------------------------------------------------
+
+test('faceDate parses ISO, named-month, compact military YYYYMMMDD, and unambiguous DD/MM/YYYY while strictly refusing 2-digit years', () => {
+    // ISO / year-first numeric
+    assert.equal(faceDate('DOB 1985-08-15'), '1985-08-15');
+    assert.equal(faceDate('EXP 2028/01/15'), '2028-01-15');
+    assert.equal(faceDate('ISS 2024.06.05'), '2024-06-05');
+
+    // Compact DoD / military YYYYMMMDD
+    assert.equal(faceDate('EXP 2028JAN15'), '2028-01-15');
+    assert.equal(faceDate('DOB 1985AUG05'), '1985-08-05');
+
+    // Named-month forms: DD MMM YYYY, MMM DD YYYY, YYYY MMM DD
+    assert.equal(faceDate('15 JAN 2028'), '2028-01-15');
+    assert.equal(faceDate('05-AUG-1985'), '1985-08-05');
+    assert.equal(faceDate('JAN 15 2028'), '2028-01-15');
+    assert.equal(faceDate('JAN 15, 2028'), '2028-01-15');
+    assert.equal(faceDate('AUGUST 15, 1985'), '1985-08-15');
+    assert.equal(faceDate('2028 JAN 15'), '2028-01-15');
+    assert.equal(faceDate('1985-AUG-15'), '1985-08-15');
+
+    // Unambiguous international DD/MM/YYYY (first 13..31, second 1..12)
+    assert.equal(faceDate('DOB 15/08/1985'), '1985-08-15');
+    assert.equal(faceDate('EXP 31.12.2029'), '2029-12-31');
+    assert.equal(faceDate('DOB 25-03-1990'), '1990-03-25');
+
+    // US MM/DD/YYYY remains unchanged when first <= 12
+    assert.equal(faceDate('DOB 03/04/1990'), '1990-03-04');
+
+    // Strictly refuse 2-digit years and impossible calendar dates
+    assert.equal(faceDate('15 JAN 28'), null);
+    assert.equal(faceDate('28JAN15'), null);
+    assert.equal(faceDate('15/08/85'), null);
+    assert.equal(faceDate('85-08-15'), null);
+    assert.equal(faceDate('2028-02-30'), null);
+    assert.equal(faceDate('31 APR 2028'), null);
+    assert.equal(faceDate('31/02/2028'), null);
+});
+
+test('parseLicenceFace and looksLikeLicenceFace recognize DoD Military / Uniformed Services IDs and extract 10-digit DOD ID / EDIPI', () => {
+    const usidCard = `UNITED STATES UNIFORMED SERVICES
+IDENTIFICATION AND PRIVILEGE CARD
+1 RIVERA
+2 MARIA ELENA
+DOB 1988NOV22
+EXPIRATION DATE 2029JUN01
+ISSUE DATE 2024JUN01
+DOD ID NUMBER 1234567890`;
+    assert.equal(looksLikeLicenceFace(usidCard), true);
+    const parsedUsid = parseLicenceFace(usidCard);
+    assert.equal(parsedUsid.ok, true);
+    assert.equal(parsedUsid.fields.id_type, 'military_id');
+    assert.equal(parsedUsid.fields.id_state, 'US');
+    assert.equal(parsedUsid.fields.id_number, '1234567890');
+    assert.equal(parsedUsid.fields.last_name, 'Rivera');
+    assert.equal(parsedUsid.fields.first_name, 'Maria');
+    assert.equal(parsedUsid.fields.middle_name, 'Elena');
+    assert.equal(parsedUsid.fields.date_of_birth, '1988-11-22');
+    assert.equal(parsedUsid.fields.id_expiry, '2029-06-01');
+    assert.equal(parsedUsid.meta.issueDate, '2024-06-01');
+
+    // DoD CAC front with GENEVA CONVENTIONS / DEPARTMENT OF DEFENSE / EDIPI (and no printed DOB)
+    const cacFront = `DEPARTMENT OF DEFENSE
+GENEVA CONVENTIONS IDENTIFICATION CARD
+NAME SMITH, DANIEL J
+EDIPI 0123 456 789
+EXP 2028JAN15`;
+    assert.equal(looksLikeLicenceFace(cacFront), true);
+    const parsedCac = parseLicenceFace(cacFront);
+    assert.equal(parsedCac.ok, true);
+    assert.equal(parsedCac.fields.id_type, 'military_id');
+    assert.equal(parsedCac.fields.id_state, 'US');
+    assert.equal(parsedCac.fields.id_number, '0123456789');
+    assert.equal(parsedCac.fields.last_name, 'Smith');
+    assert.equal(parsedCac.fields.first_name, 'Daniel');
+    assert.equal(parsedCac.fields.middle_name, 'J');
+    assert.equal(parsedCac.fields.id_expiry, '2028-01-15');
+
+    // USID header & DOD ID on separate line
+    assert.equal(looksLikeLicenceFace('USID\nDOD ID\n9876543210'), true);
+    assert.equal(findIdNumber(toLines('USID\nDOD ID\n9876543210')), '9876543210');
+});
