@@ -440,7 +440,7 @@ test('MemberDetailPanel fails closed on canViewIdImages, masks non-supervisor ID
         fillText: (text, x, y) => calls.push(['fillText', text, x, y]),
     };
     const wmText = drawIdImageWatermark(mockCtx, 800, 500, 'Dan Owner', new Date('2026-12-13T18:30:00Z'));
-    assert.match(wmText, /^Viewed by Dan Owner \u2022 /);
+    assert.match(wmText, /^Viewed By Dan Owner \u2022 /);
     assert.equal(calls[0], 'save');
     assert.equal(calls[calls.length - 1], 'restore');
     assert.ok(calls.some((c) => Array.isArray(c) && c[0] === 'rotate' && c[1] < 0), 'watermark must rotate diagonally');
