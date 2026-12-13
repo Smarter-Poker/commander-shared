@@ -20,6 +20,7 @@ import { X, Users, Clock, Layout, Map, Bell, Trophy,
 import CommanderErrorBoundary from './CommanderErrorBoundary';
 import PageHeaderSlot from './PageHeaderSlot';
 import FloorCallAlert from './FloorCallAlert';
+import ThemeModeToggle from './ThemeModeToggle';
 import { canAccessRoute, getTierConfig, getMinimumTier, hasFeature, NAV_ROUTE_FEATURES } from '../../../lib/commander/tierConfig';
 import { saveStaffOverride, readStaffOverride, clearStaffOverride } from '../../../lib/commander/staffOverride';
 import { canRoleAccessRoute, sensitiveRootFor } from '../../../lib/commander/roleAccess';
@@ -876,12 +877,12 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         .cmd-override-bar {
           display: flex; align-items: center; justify-content: space-between; gap: 12px;
           flex-wrap: wrap; margin: 8px 16px 0; padding: 10px 14px; border-radius: 12px;
-          background: #0C2A4A; border: 1px solid #1054AE; color: #F2F7FF;
+          background: var(--sd-surface, #0C2A4A); border: 1px solid var(--sd-blue, #1054AE); color: var(--sd-text, #F2F7FF);
           font-size: 13px; font-weight: 700;
         }
         .cmd-override-end {
-          min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid #1054AE;
-          background: #040D18; color: #F2F7FF; font-weight: 700; font-size: 13px; cursor: pointer;
+          min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--sd-blue, #1054AE);
+          background: var(--sd-control, #040D18); color: var(--sd-text, #F2F7FF); font-weight: 700; font-size: 13px; cursor: pointer;
         }
         .cmd-plan-lock { display: flex; justify-content: center; padding: 32px 16px 48px; }
         .cmd-plan-lock__card { width: 100%; max-width: 440px; padding: 28px 24px; text-align: center; }
@@ -889,8 +890,8 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
           width: 56px; height: 56px; border-radius: 14px; margin: 0 auto 14px;
           display: flex; align-items: center; justify-content: center; background: #0C55C0;
         }
-        .cmd-plan-lock__title { margin: 0 0 8px; font-size: 20px; font-weight: 800; color: #F2F7FF; }
-        .cmd-plan-lock__body { margin: 0 0 20px; font-size: 14px; line-height: 1.5; color: #BDD0E2; }
+        .cmd-plan-lock__title { margin: 0 0 8px; font-size: 20px; font-weight: 800; color: var(--sd-text, #F2F7FF); }
+        .cmd-plan-lock__body { margin: 0 0 20px; font-size: 14px; line-height: 1.5; color: var(--sd-silver, #BDD0E2); }
         .cmd-plan-lock__actions { display: flex; flex-direction: column; gap: 10px; }
 
         /* ── PIN GATE MODAL ── */
@@ -1295,7 +1296,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               <div className="cmd-menu-header">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   {clubLogoUrl ? (
-                    <div style={{
+                    <div className="cmd-menu-logo-frame" style={{
                       width: 28, height: 28, borderRadius: 6, overflow: 'hidden',
                       border: '1px solid rgba(255,255,255,0.15)', flexShrink: 0,
                     }}>
@@ -1312,10 +1313,11 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               <div className="cmd-menu-tier-badge">
                 {currentTierLabel} Plan
               </div>
+              <ThemeModeToggle />
               <AccountSwitcher />
               <ClubNavItem
                 className="cmd-menu-item"
-                style={{ color: '#F2F7FF', fontWeight: 600 }}
+                style={{ color: 'var(--sd-text, #F2F7FF)', fontWeight: 600 }}
                 onClick={() => { setMenuOpen(false); router.push('/hub'); }}
                 icon={<Globe size={18} />}
               >
@@ -1366,7 +1368,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               {/* Dynamic Club Page Link */}
               <ClubNavItem
                 className="cmd-menu-item"
-                style={{ color: clubPageId ? '#F2F7FF' : '#F2F7FF', fontWeight: 600 }}
+                style={{ color: 'var(--sd-text, #F2F7FF)', fontWeight: 600 }}
                 onClick={() => {
                   setMenuOpen(false);
                   if (clubPageId) {
