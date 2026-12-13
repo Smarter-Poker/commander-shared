@@ -13,10 +13,13 @@ import {
     parseM280Status,
     parseM280ImageInfo,
     decodeM280PixelsToRgba,
+    buildEnhancedFlatbedCanvas,
     mergeFlatbedFaceResults,
+    decodeM280FlatbedFrame,
     createM280FlatbedScanner,
     createSharedFlatbedSession,
 } from '../src/lib/idscan/m280Flatbed.mjs';
+import { encodeIdPortraitPhoto } from '../src/lib/idscan/ephemeralIdImage.mjs';
 
 test('isWebUsbSupported detects Chrome WebUSB cleanly', () => {
     assert.equal(isWebUsbSupported(null), false);
@@ -286,4 +289,287 @@ test('mergeFlatbedFaceResults combines complementary right-zone PSM6 and full-ca
     // Rejects insufficient identity when only one name field is present
     const noIdentity = mergeFlatbedFaceResults({ ok: false, fields: { first_name: 'Daniel' }, confidence: 22 });
     assert.equal(noIdentity.ok, false);
+});
+
+function withMockCanvasEnv(fn) {
+    const prevDocument = globalThis.document;
+    const prevImageData = globalThis.ImageData;
+    const createdCanvases = [];
+
+    class MockImageData {
+        constructor(data, width, height) {
+            this.data = data;
+            this.width = width;
+            this.height = height;
+        }
+    }
+
+    const createMockCanvas = () => {
+        const canvas = {
+            width: 0,
+            height: 0,
+            lastPutImageData: null,
+            drawCalls: [],
+            _pixels: null,
+            getContext() {
+                return {
+                    fillStyle: '',
+                    imageSmoothingEnabled: true,
+                    imageSmoothingQuality: 'high',
+                    fillRect: () => {},
+                    save: () => {},
+                    restore: () => {},
+                    translate: () => {},
+                    rotate: () => {},
+                    createImageData: (w, h) => new MockImageData(new Uint8ClampedArray(w * h * 4), w, h),
+                    putImageData: (imgData) => {
+                        const copied = new Uint8ClampedArray(imgData.data);
+                        canvas.lastPutImageData = new MockImageData(copied, imgData.width, imgData.height);
+                        canvas._pixels = copied;
+                    },
+                    getImageData: (sx, sy, cw, ch) => {
+                        const out = new Uint8ClampedArray(cw * ch * 4);
+                        if (canvas._pixels && canvas.width > 0) {
+                            for (let y = 0; y < ch; y += 1) {
+                                for (let x = 0; x < cw; x += 1) {
+                                    const srcOff = ((sy + y) * canvas.width + (sx + x)) * 4;
+                                    const dstOff = (y * cw + x) * 4;
+                                    out[dstOff] = canvas._pixels[srcOff] || 0;
+                                    out[dstOff + 1] = canvas._pixels[srcOff + 1] || 0;
+                                    out[dstOff + 2] = canvas._pixels[srcOff + 2] || 0;
+                                    out[dstOff + 3] = 255;
+                                }
+                            }
+                        } else {
+                            out.fill(240);
+                        }
+                        return new MockImageData(out, cw, ch);
+                    },
+                    drawImage: (...args) => {
+                        canvas.drawCalls.push(args);
+                        const src = args[0];
+                        if (src && src.lastPutImageData) {
+                            canvas.lastPutImageData = src.lastPutImageData;
+                            canvas._pixels = src.lastPutImageData.data;
+                        }
+                    },
+                };
+            },
+            toDataURL: (type, quality) => {
+                canvas.lastToDataUrlArgs = { type, quality };
+                return 'data:image/jpeg;base64,/9j/PORTRAITDATA==';
+            },
+        };
+        createdCanvases.push(canvas);
+        return canvas;
+    };
+
+    globalThis.ImageData = MockImageData;
+    globalThis.document = {
+        createElement: (tag) => {
+            assert.equal(tag, 'canvas');
+            return createMockCanvas();
+        },
+    };
+
+    return Promise.resolve()
+        .then(() => fn({ createdCanvases, MockImageData }))
+        .finally(() => {
+            if (prevDocument === undefined) delete globalThis.document;
+            else globalThis.document = prevDocument;
+            if (prevImageData === undefined) delete globalThis.ImageData;
+            else globalThis.ImageData = prevImageData;
+        });
+}
+
+test('buildEnhancedFlatbedCanvas channel="green" isolates red-ink pixels sharply vs luma', async () => {
+    await withMockCanvasEnv(({ createdCanvases }) => {
+        const w = 20;
+        const h = 20;
+        const pixels = new Uint8ClampedArray(w * h * 4);
+        // Light cream card background (245, 240, 235)
+        for (let i = 0; i < w * h; i += 1) {
+            pixels[i * 4] = 245;
+            pixels[i * 4 + 1] = 240;
+            pixels[i * 4 + 2] = 235;
+            pixels[i * 4 + 3] = 255;
+        }
+        // Pixel 0: pure black reference (0, 0, 0) so both luma & green share [0..240] span
+        pixels[0] = 0; pixels[1] = 0; pixels[2] = 0;
+        // Pixel 1: Illinois red-ink DL stroke (225, 20, 30)
+        pixels[4] = 225; pixels[5] = 20; pixels[6] = 30;
+
+        const srcCanvas = globalThis.document.createElement('canvas');
+        srcCanvas.width = w;
+        srcCanvas.height = h;
+        srcCanvas.getContext('2d').putImageData(new globalThis.ImageData(pixels, w, h), 0, 0);
+
+        const lumaCanvas = buildEnhancedFlatbedCanvas(srcCanvas, { scale: 1, channel: 'luma' });
+        const greenCanvas = buildEnhancedFlatbedCanvas(srcCanvas, { scale: 1, channel: 'green' });
+
+        const redUnderLuma = lumaCanvas.lastPutImageData.data[4];
+        const redUnderGreen = greenCanvas.lastPutImageData.data[4];
+        assert.ok(
+            redUnderGreen < redUnderLuma - 40,
+            `red ink must be much darker in green channel (${redUnderGreen}) than luma (${redUnderLuma})`,
+        );
+        assert.ok(redUnderGreen <= 25, `red ink in green channel should be near black, got ${redUnderGreen}`);
+        assert.equal(greenCanvas.lastPutImageData.data[8], 255, 'light background remains white');
+
+        lumaCanvas.width = 0; lumaCanvas.height = 0;
+        greenCanvas.width = 0; greenCanvas.height = 0;
+        assert.ok(createdCanvases.length >= 3);
+    });
+});
+
+test('decodeM280FlatbedFrame runs targeted green-channel red-ink pass when id_number is missing and disposes all temp canvases', async () => {
+    await withMockCanvasEnv(async ({ createdCanvases }) => {
+        const rawFrame = {
+            rgba: new Uint8ClampedArray(64 * 48 * 4).fill(230),
+            width: 64,
+            height: 48,
+            info: { datumX: 0, datumY: 0, cropWidth: 64, cropHeight: 48, rgbFormat: 1, angleDeg: 0, dpi: 272 },
+        };
+
+        // Case 1: Upright luma passes succeed WITHOUT id_number -> triggers 3rd green-channel header pass
+        const calls = [];
+        const decoded = await decodeM280FlatbedFrame(rawFrame, {
+            readLicenceFace: async (canvas, opts) => {
+                calls.push({ width: canvas.width, height: canvas.height, opts });
+                if (calls.length === 1) {
+                    return {
+                        ok: true,
+                        confidence: 70,
+                        meta: { source: 'face', state: 'IL' },
+                        fields: { first_name: 'Daniel', last_name: 'Smith', date_of_birth: '1985-08-15', id_state: 'IL' },
+                    };
+                }
+                if (calls.length === 2) {
+                    return {
+                        ok: true,
+                        confidence: 74,
+                        meta: { source: 'face' },
+                        fields: { date_of_birth: '1985-08-15', id_expiry: '2029-08-15' },
+                    };
+                }
+                return {
+                    ok: false,
+                    confidence: 18,
+                    meta: { source: 'face' },
+                    fields: { id_number: 'B212-1234-5678' },
+                };
+            },
+            hasFaceReader: () => true,
+        });
+
+        assert.equal(decoded.ok, true);
+        assert.equal(decoded.mode, 'face');
+        assert.equal(decoded.fields.id_number, 'B212-1234-5678');
+        assert.equal(decoded.fields.first_name, 'Daniel');
+        assert.equal(decoded.fields.last_name, 'Smith');
+        assert.equal(decoded.fields.date_of_birth, '1985-08-15');
+        assert.equal(decoded.fields.id_expiry, '2029-08-15');
+        assert.equal(calls.length, 3, 'should run passRight, passFull, and targeted green-channel header pass');
+        assert.deepEqual(calls[2].opts, { psm: '6' });
+        assert.equal(calls[2].width, Math.round(64 * 0.76) * 2);
+        assert.equal(calls[2].height, Math.round(48 * 0.48) * 2);
+        for (const c of createdCanvases) {
+            assert.equal(c.width, 0, 'every temporary canvas must be disposed in finally');
+            assert.equal(c.height, 0, 'every temporary canvas must be disposed in finally');
+        }
+
+        // Case 2: Upright passes have partial identity (ok: false, missing DOB and id_number) -> green pass recovers id_number and promotes ok: true
+        createdCanvases.length = 0;
+        let partialCalls = 0;
+        const promoted = await decodeM280FlatbedFrame(
+            { ...rawFrame, rgba: new Uint8ClampedArray(64 * 48 * 4).fill(230) },
+            {
+                readLicenceFace: async () => {
+                    partialCalls += 1;
+                    if (partialCalls === 1) {
+                        return { ok: false, confidence: 44, reason: 'not-enough-identity', fields: { first_name: 'Daniel', last_name: 'Smith' } };
+                    }
+                    if (partialCalls === 2) {
+                        return { ok: false, confidence: 4, reason: 'not-enough-identity', fields: { id_state: 'IL' } };
+                    }
+                    return { ok: false, confidence: 18, reason: 'not-enough-identity', fields: { id_number: 'B212-1234-5678' } };
+                },
+                hasFaceReader: () => true,
+            },
+        );
+        assert.equal(promoted.ok, true);
+        assert.equal(promoted.fields.id_number, 'B212-1234-5678');
+        assert.equal(partialCalls, 3);
+        for (const c of createdCanvases) {
+            assert.equal(c.width, 0);
+            assert.equal(c.height, 0);
+        }
+
+        // Case 3: Upright pass ALREADY got id_number -> skips green-channel pass
+        let completeCalls = 0;
+        const fast = await decodeM280FlatbedFrame(
+            { ...rawFrame, rgba: new Uint8ClampedArray(64 * 48 * 4).fill(230) },
+            {
+                readLicenceFace: async () => {
+                    completeCalls += 1;
+                    return {
+                        ok: true,
+                        confidence: 88,
+                        fields: { first_name: 'Daniel', last_name: 'Smith', date_of_birth: '1985-08-15', id_number: 'S530-1658-5227' },
+                    };
+                },
+                hasFaceReader: () => true,
+            },
+        );
+        assert.equal(fast.ok, true);
+        assert.equal(fast.fields.id_number, 'S530-1658-5227');
+        assert.equal(completeCalls, 2, 'must not run extra green pass when id_number is already populated');
+    });
+});
+
+test('encodeIdPortraitPhoto crops standard US DL headshot region, fits within 320x320 JPEG @0.84, and disposes temp canvases', async () => {
+    // No document -> null safely
+    assert.equal(encodeIdPortraitPhoto({ width: 892, height: 564 }), null);
+
+    await withMockCanvasEnv(({ createdCanvases }) => {
+        // 1. Flatbed / rectified canvas input (892x564 M280v2 standard crop)
+        const flatbedCanvas = { width: 892, height: 564 };
+        const dataUrl = encodeIdPortraitPhoto(flatbedCanvas);
+        assert.equal(dataUrl, 'data:image/jpeg;base64,/9j/PORTRAITDATA==');
+        assert.equal(flatbedCanvas.width, 892, 'caller canvas remains untouched');
+        assert.equal(createdCanvases.length, 1);
+
+        const outCanvas = createdCanvases[0];
+        assert.equal(outCanvas.width, 0, 'temp portrait canvas must be collapsed to 0 in finally');
+        assert.equal(outCanvas.height, 0, 'temp portrait canvas must be collapsed to 0 in finally');
+        assert.deepEqual(outCanvas.lastToDataUrlArgs, { type: 'image/jpeg', quality: 0.84 });
+
+        // Verify exact crop rect (0.03, 0.16, 0.30, 0.66) and proportional fit <= 320x320
+        assert.equal(outCanvas.drawCalls.length, 1);
+        const [src, sx, sy, cw, ch, dx, dy, dw, dh] = outCanvas.drawCalls[0];
+        assert.equal(src, flatbedCanvas);
+        assert.equal(sx, Math.round(892 * 0.03));
+        assert.equal(sy, Math.round(564 * 0.16));
+        assert.equal(cw, Math.round(892 * 0.30));
+        assert.equal(ch, Math.round(564 * 0.66));
+        assert.equal(dx, 0);
+        assert.equal(dy, 0);
+        assert.ok(dw <= 320 && dh <= 320 && Math.max(dw, dh) === 320, `expected fit into 320x320, got ${dw}x${dh}`);
+
+        // 2. RGBA crop input (IdCaptureModal frontCropRef.current shape)
+        createdCanvases.length = 0;
+        const rgbaCrop = { data: new Uint8ClampedArray(100 * 64 * 4).fill(128), width: 100, height: 64 };
+        const cropUrl = encodeIdPortraitPhoto(rgbaCrop);
+        assert.equal(cropUrl, 'data:image/jpeg;base64,/9j/PORTRAITDATA==');
+        assert.equal(createdCanvases.length, 2);
+        for (const c of createdCanvases) {
+            assert.equal(c.width, 0);
+            assert.equal(c.height, 0);
+        }
+
+        // 3. Invalid / tiny inputs return null safely
+        assert.equal(encodeIdPortraitPhoto(null), null);
+        assert.equal(encodeIdPortraitPhoto({ width: 8, height: 8 }), null);
+        assert.equal(encodeIdPortraitPhoto({ data: new Uint8ClampedArray(16), width: 100, height: 64 }), null);
+    });
 });

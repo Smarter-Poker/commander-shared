@@ -462,6 +462,27 @@ test('nothing is imported or exported that nobody uses', () => {
     }
 });
 
+test('IdCaptureModal extracts portraitPhotoUrl via ephemeralIdImage, MemberDetailPanel shows effective photo and unrecorded ID fallback, and AddMemberModal enforces onboarding contracts', () => {
+    const capture = code(CAPTURE);
+    assert.match(capture, /encodeIdPortraitPhoto/);
+    assert.match(capture, /portraitPhotoUrl/);
+
+    const detail = code(DETAIL);
+    assert.match(detail, /activeMember\.effective_photo_url/);
+    assert.match(detail, /activeMember\.linked_profile\?\.avatar_url/);
+    assert.match(detail, /ID Number Not Recorded/);
+
+    const modal = code(MODAL);
+    assert.match(modal, /encodeIdPortraitPhoto/);
+    assert.match(modal, /flatbedSidesScanned/);
+    assert.match(modal, /Scan Back Of ID/);
+    assert.match(modal, /Scan Front Of ID/);
+    assert.match(modal, /\/api\/commander\/membership-plans\?venue_id=/);
+    assert.doesNotMatch(modal, /No Plan/);
+    assert.match(modal, /isValidEmail/);
+    assert.match(modal, /isValidPhone/);
+});
+
 test('scanner surfaces carry no emoji, per the commander rule', () => {
     const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
     for (const rel of [

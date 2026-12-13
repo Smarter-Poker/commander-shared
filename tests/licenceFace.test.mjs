@@ -288,6 +288,83 @@ test('handles real flatbed portrait-border OCR punctuation, inline 4b/4a dates, 
     assert.equal(out.meta.issueDate, '2021-08-15');
 });
 
+test('Illinois DL bug 1: "4d DLN" line with no digits falls through to next line and subsequent labels', () => {
+    const wrappedIllinois = `ILLINOIS
+DRIVER'S LICENSE
+4d DLN
+B212-1234-5678
+1 SMITH
+2 DANIEL
+3 DOB 08/15/1985`;
+    const out = parseLicenceFace(wrappedIllinois);
+    assert.equal(out.ok, true);
+    assert.equal(out.fields.id_number, 'B212-1234-5678');
+    assert.equal(out.fields.id_state, 'IL');
+
+    // Also continues scanning subsequent labels when the line after "4d DLN" has no ID
+    assert.equal(findIdNumber(toLines('4d DLN\n1 SMITH\nDL# B212-1234-5678')), 'B212-1234-5678');
+    // Handles OCR lookalikes (DL#, ID#, OLN, 40) and missing whitespace after 4d
+    assert.equal(findIdNumber(toLines('ID# A12345678')), 'A12345678');
+    assert.equal(findIdNumber(toLines('OLN 98765432')), '98765432');
+    assert.equal(findIdNumber(toLines('40 B212-1234-5678')), 'B212-1234-5678');
+    assert.equal(findIdNumber(toLines('4dB212-1234-5678')), 'B212-1234-5678');
+    assert.equal(findIdNumber(toLines('4dB212-1234-5678 4b EXP 02/13/2027')), 'B212-1234-5678');
+    // Does not misread street "40" + ZIP code or phone number as a licence number
+    assert.equal(findIdNumber(toLines('40 OAK AVE, CHICAGO, IL 60601')), '');
+    assert.equal(findIdNumber(toLines('DLN 555-123-4567')), '');
+});
+
+test('Illinois DL bug 2: inline expiry date and AAMVA markers on the same line never discard the DL number', () => {
+    const sameLineExp = `ILLINOIS
+DRIVER'S LICENSE
+4d DLN B212-1234-5678 4b EXP 02/13/2027
+1 SMITH
+2 DANIEL
+3 DOB 08/15/1985`;
+    const out = parseLicenceFace(sameLineExp);
+    assert.equal(out.ok, true);
+    assert.equal(out.fields.id_number, 'B212-1234-5678');
+    assert.equal(out.fields.id_expiry, '2027-02-13');
+
+    assert.equal(findIdNumber(toLines('4d DLN B212-1234-5678 4a ISS 02/13/2023')), 'B212-1234-5678');
+    assert.equal(findIdNumber(toLines('4d DLN B212-1234-5678 02/13/2027')), 'B212-1234-5678');
+    assert.equal(findIdNumber(toLines('4d DLN 02/13/2027')), '');
+});
+
+test('Illinois DL bug 3: spaced Illinois DL numbers normalize to canonical hyphenated LNNN-NNNN-NNNN', () => {
+    assert.equal(findIdNumber(toLines('4d DLN B212 1234 5678')), 'B212-1234-5678');
+    assert.equal(findIdNumber(toLines('4d DLN B212 1234 5678 4b EXP 02/13/2027')), 'B212-1234-5678');
+    assert.equal(findIdNumber(toLines('4d DLN\nB212 1234 5678')), 'B212-1234-5678');
+    // Longer hyphenated formats (e.g. Wisconsin 14-char) are not truncated
+    assert.equal(findIdNumber(toLines('4d DLN S530-1658-5227-01')), 'S530-1658-5227-01');
+});
+
+test('Illinois DL bug 4: standalone red-ink fallback recovers LNNN-NNNN-NNNN when "4d DLN" vanishes', () => {
+    const missingLabelHyphen = `ILLINOIS
+DRIVER'S LICENSE
+B212-1234-5678
+1 SMITH
+2 DANIEL
+3 DOB 08/15/1985`;
+    const outHyphen = parseLicenceFace(missingLabelHyphen);
+    assert.equal(outHyphen.ok, true);
+    assert.equal(outHyphen.fields.id_number, 'B212-1234-5678');
+
+    const missingLabelSpaced = `ILLINOIS
+DRIVER'S LICENSE
+B212 1234 5678 4b EXP 02/13/2027
+1 SMITH
+2 DANIEL
+3 DOB 08/15/1985`;
+    const outSpaced = parseLicenceFace(missingLabelSpaced);
+    assert.equal(outSpaced.ok, true);
+    assert.equal(outSpaced.fields.id_number, 'B212-1234-5678');
+    assert.equal(outSpaced.fields.id_expiry, '2027-02-13');
+
+    // Bare non-Illinois tokens (all-digit or discriminator runs) still never false-match
+    assert.equal(findIdNumber(toLines('ILLINOIS\nDRIVER LICENSE\n1234-5678-9012\n0123456789ABC')), '');
+});
+
 test('a lazy loader is called once and its failure does not poison later tries', async () => {
     resetFaceReaderForTests();
     let calls = 0;
