@@ -53,9 +53,12 @@ test('MemberCard uses hidden iframe printing (zero tiny popup) and centered larg
     assert.match(src, /w-\[176px\]\s+h-\[176px\]/);
 });
 
-test('ScanMemberModal uses cross-browser qrDecode and accepts non-CMD member card codes (e.g. STAFF-...)', () => {
+test('ScanMemberModal uses cross-browser qrDecode, auto-focuses input, attaches video in effect, and accepts hardware wedge events', () => {
     const src = readFileSync(new URL('../src/components/commander/members/ScanMemberModal.jsx', import.meta.url), 'utf8');
     assert.match(src, /decodeQrFromSource/);
     assert.match(src, /isQrDecodingSupported/);
+    assert.match(src, /commander-hardware-scan/);
+    assert.match(src, /manualInputRef/);
+    assert.match(src, /Flip Camera/);
     assert.doesNotMatch(src, /isRecognizedCard\s*=\s*\/\^CMD-\//, 'must not silently drop STAFF- or club member number QR codes');
 });
