@@ -573,3 +573,38 @@ test('encodeIdPortraitPhoto crops standard US DL headshot region, fits within 32
         assert.equal(encodeIdPortraitPhoto({ data: new Uint8ClampedArray(16), width: 100, height: 64 }), null);
     });
 });
+
+test('createM280FlatbedScanner.connect handles user picker cancellation and USB errors without throwing ReferenceError', async () => {
+    const errors = [];
+    const cancelledScanner = createM280FlatbedScanner({
+        usb: {
+            requestDevice: async () => {
+                const err = new Error('No device selected.');
+                err.name = 'NotFoundError';
+                throw err;
+            },
+            getDevices: async () => [],
+        },
+        onError: (msg) => errors.push(msg),
+    });
+    const cancelRes = await cancelledScanner.connect();
+    assert.equal(cancelRes.ok, false);
+    assert.equal(cancelRes.cancelled, true);
+    assert.equal(errors.length, 0, 'cancelled picker must not surface an error banner');
+
+    const failedScanner = createM280FlatbedScanner({
+        usb: {
+            requestDevice: async () => {
+                const err = new Error('Access denied.');
+                err.name = 'SecurityError';
+                throw err;
+            },
+            getDevices: async () => [],
+        },
+        onError: (msg) => errors.push(msg),
+    });
+    const failRes = await failedScanner.connect();
+    assert.equal(failRes.ok, false);
+    assert.equal(failRes.cancelled, false);
+    assert.equal(errors.length, 1, 'non-cancelled USB error must notify onError');
+});
