@@ -6,9 +6,12 @@
  * Tier-gated sidebar: items show 🔒 when locked for current tier.
  * 
  * Props:
- *   title       - page title for <Head> tag
- *   children    - page content
+ *   title            - page title for <Head> tag
+ *   children         - page content
  *   renderGlobalHeader - optional renderer receiving { profileAvatar, onOpenMenu }
+ *   headerExtra      - optional node or render function rendered directly above <PageHeaderSlot />
+ *   headerStatusSlot - alias for headerExtra
+ *   onChangeOwnPin   - optional callback rendering 'Change My PIN' in the slide-out menu for signed-in staff
  */
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useRouter } from 'next/router';
@@ -34,6 +37,7 @@ import PushNotificationProvider from './PushNotificationProvider';
 import useBusBridge from '../../../lib/commander/useBusBridge';
 import dynamic from 'next/dynamic';
 import { refreshStaffSession, isStaffSessionHealthy, readAccessToken } from '../../../lib/commander/staffSession';
+import { broadcastAuthSyncEvent, subscribeAuthSyncEvents } from '../../../lib/commander/crossTabAuthSync';
 import { ClubButtonsSurface, ClubButton, ClubIconButton, ClubNavItem } from '../../club-buttons/ClubButtons';
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -98,8 +102,6 @@ const NAV_ITEMS = [
 const MENU_ESSENTIALS_KEY = 'commander_menu_essentials_only';
 const STAFF_LANG_KEY = 'commander_staff_lang';
 const PIN_DIGITS_REGEX = /^\d{4}$/;
-const AUTH_SYNC_CHANNEL = 'commander_auth_sync';
-const AUTH_SYNC_STORAGE_KEY = 'commander_auth_sync_event';
 
 // club-page-reminder:start
 // Offered to whoever runs the room, on the dashboard only, at most weekly.
@@ -110,7 +112,14 @@ function shouldOfferClubPageReminder({ role, pathname, lastDismissed, now }) {
 }
 // club-page-reminder:end
 
-export default function CommanderLayout({ children, title, renderGlobalHeader }) {
+export default function CommanderLayout({
+  children,
+  title,
+  renderGlobalHeader,
+  headerExtra,
+  headerStatusSlot,
+  onChangeOwnPin,
+}) {
   // ── Cross-tab EventBus bridge ──
   useBusBridge();
   const router = useRouter();
@@ -426,114 +435,154 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
   }, [staff, staffLoaded, router.asPath, gateSyncTick]);
 
   const signingOutRef = useRef(false);
-  const authSyncChannelRef = useRef(null);
-  const handledAuthSyncRef = useRef(new Set());
   const overrideReloadingRef = useRef(false);
+  const pinLockoutTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (pinLockoutTimerRef.current) {
+      clearTimeout(pinLockoutTimerRef.current);
+      pinLockoutTimerRef.current = null;
+    }
+  }, []);
 
   const clearOverridePinCaches = () => {
     try {
       Object.keys(sessionStorage || {}).forEach((k) => {
-        if (k.startsWith('cmd_verified_pin_') || k.startsWith('commander.card_adj.')) {
+        if (
+          k.startsWith('cmd_verified_pin_') ||
+          k.startsWith('commander.card_adj.') ||
+          k.startsWith('commander.bulk_time_credit.') ||
+          k.startsWith('pin_unlock_')
+        ) {
           sessionStorage.removeItem(k);
         }
       });
     } catch (_) { /* storage unavailable */ }
   };
 
-  const broadcastAuthSync = (type) => {
-    if (type !== 'logout' && type !== 'override_ended') return;
-    const eventPayload = { type, ts: Date.now() };
+  const hasOverrideOrCachedPins = () => {
     try {
-      if (authSyncChannelRef.current) {
-        authSyncChannelRef.current.postMessage(eventPayload);
-      } else if (typeof BroadcastChannel !== 'undefined') {
-        const channel = new BroadcastChannel(AUTH_SYNC_CHANNEL);
-        channel.postMessage(eventPayload);
-        channel.close();
-      }
-    } catch (_) { /* BroadcastChannel unavailable */ }
+      if (sessionStorage.getItem('commander_staff_override')) return true;
+      return Object.keys(sessionStorage || {}).some((k) => (
+        k.startsWith('cmd_verified_pin_') ||
+        k.startsWith('commander.card_adj.') ||
+        k.startsWith('commander.bulk_time_credit.') ||
+        k.startsWith('pin_unlock_')
+      ));
+    } catch (_) {
+      return false;
+    }
+  };
+
+  const clearClientAuthAndSessionStorage = () => {
     try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(AUTH_SYNC_STORAGE_KEY, JSON.stringify(eventPayload));
-      }
-    } catch (_) { /* storage unavailable in private mode */ }
+      localStorage.removeItem('smarter-poker-auth');
+      localStorage.removeItem('smarter-poker-auth-backup');
+      localStorage.removeItem('sp-cached-header-user');
+      localStorage.removeItem('sp-vip-status');
+      localStorage.removeItem('sp-vip-tier');
+      localStorage.removeItem('sp-vip-proof');
+      const localSensitivePrefixes = [
+        'commander_cashier_customer_snapshot:',
+        'commander_payer_ein_',
+        'commander_offline_receipts:',
+        'commander_closeout_',
+        'commander_colorup_denoms_',
+        'commander_schedule_targets_',
+        'commander_seat_timers_',
+        'commander_house_rules_',
+        'commander_floor_phone_',
+        'cmd_push_interval_',
+        'commander_device_club:',
+      ];
+      Object.keys(localStorage || {})
+        .filter(
+          (k) =>
+            (k.startsWith('sb-') && k.endsWith('-auth-token')) ||
+            localSensitivePrefixes.some((p) => k.startsWith(p)),
+        )
+        .forEach((k) => localStorage.removeItem(k));
+    } catch (e) { console.warn('[App] Handled exception:', e); }
+
+    [
+      'commander_staff',
+      'commander_venue',
+      'commander_subscription',
+      'commander_remember',
+      'commander_security_gate',
+      'commander_login_origin',
+      'commander_branding',
+      'commander_active_venue_id',
+      'commander_expired_recovery_ts',
+      'club_page_popup_dismissed',
+      'commander_header_portrait',
+      'commander_offline_write_queue',
+      'commander_offline_idb_queue',
+      'commander_conflict_bus_v1',
+      'commander_sandbox_mode',
+      'commander_venue_tz',
+    ].forEach((k) => { try { localStorage.removeItem(k); } catch { /* private mode */ } });
+
+    try {
+      const sessionSensitivePrefixes = [
+        'pin_unlock_',
+        'cmd_verified_pin_',
+        'commander.card_adj.',
+        'commander.bulk_time_credit.',
+        'commander.prepaid.',
+        'commander.membership.',
+        'cmd_cage_bank_',
+        'commander_tournament_list_',
+        'commander_op_key_',
+        'commander_director_',
+        'commander_ticket_',
+      ];
+      Object.keys(sessionStorage || {}).forEach((k) => {
+        if (sessionSensitivePrefixes.some((p) => k.startsWith(p))) sessionStorage.removeItem(k);
+      });
+      [
+        'commander_accounts_v2_cache',
+        'commander_nav_history',
+        'commander_staff_override',
+        'commander_return_url',
+        'commander_auto_bridge_ts',
+        'commander_expired_recovery_ts',
+        'commander_last_confirmed_clock',
+        'commander_starter_blueprint',
+        'commander_club_switch_notice',
+        'commander_first_party_perf_v1',
+        'sp_auth_confirmed',
+      ].forEach((k) => sessionStorage.removeItem(k));
+      sessionStorage.setItem('commander_explicit_logout', '1');
+    } catch (e) { console.warn('[App] Handled exception:', e); }
   };
 
   // Cross-tab logout & override-end synchronization (BroadcastChannel + localStorage fallback).
   useEffect(() => {
-    const applyAuthSyncEvent = (rawEvent) => {
-      const eventData = rawEvent && typeof rawEvent === 'object' ? rawEvent : null;
-      if (!eventData || (eventData.type !== 'logout' && eventData.type !== 'override_ended')) return;
-      const eventKey = `${eventData.type}:${eventData.ts ?? ''}`;
-      if (handledAuthSyncRef.current.has(eventKey)) return;
-      if (handledAuthSyncRef.current.size > 50) handledAuthSyncRef.current.clear();
-      handledAuthSyncRef.current.add(eventKey);
-
-      if (eventData.type === 'logout') {
+    return subscribeAuthSyncEvents((evt) => {
+      if (evt?.type === 'logout') {
         if (signingOutRef.current) return;
         signingOutRef.current = true;
         clearStaffOverride();
         clearOverridePinCaches();
-        try {
-          Object.keys(sessionStorage || {}).forEach((k) => {
-            if (k.startsWith('pin_unlock_')) sessionStorage.removeItem(k);
-          });
-          sessionStorage.setItem('commander_explicit_logout', '1');
-        } catch (_) { /* storage unavailable */ }
+        clearClientAuthAndSessionStorage();
         setOverride(null);
         setStaff(null);
         window.location.href = '/commander/login';
         return;
       }
 
-      if (eventData.type === 'override_ended') {
+      if (evt?.type === 'override_ended') {
         if (overrideReloadingRef.current) return;
-        overrideReloadingRef.current = true;
+        const shouldReload = hasOverrideOrCachedPins();
         clearStaffOverride();
         clearOverridePinCaches();
-        try {
-          Object.keys(sessionStorage || {}).forEach((k) => {
-            if (k.startsWith('pin_unlock_')) sessionStorage.removeItem(k);
-          });
-        } catch (_) { /* storage unavailable */ }
         setOverride(null);
+        if (!shouldReload) return;
+        overrideReloadingRef.current = true;
         window.location.reload();
       }
-    };
-
-    let channel = null;
-    try {
-      if (typeof BroadcastChannel !== 'undefined') {
-        channel = new BroadcastChannel(AUTH_SYNC_CHANNEL);
-        authSyncChannelRef.current = channel;
-        channel.onmessage = (event) => applyAuthSyncEvent(event?.data);
-      }
-    } catch (_) { /* BroadcastChannel unavailable */ }
-
-    const onAuthSyncStorage = (e) => {
-      if (!e || e.key !== AUTH_SYNC_STORAGE_KEY || !e.newValue) return;
-      try {
-        applyAuthSyncEvent(JSON.parse(e.newValue));
-      } catch (_) { /* malformed storage payload */ }
-    };
-    try {
-      window.addEventListener('storage', onAuthSyncStorage);
-    } catch (_) { /* storage event unavailable */ }
-
-    return () => {
-      try {
-        window.removeEventListener('storage', onAuthSyncStorage);
-      } catch (_) { /* ignore */ }
-      if (channel) {
-        try {
-          channel.onmessage = null;
-          channel.close();
-        } catch (_) { /* ignore */ }
-        if (authSyncChannelRef.current === channel) {
-          authSyncChannelRef.current = null;
-        }
-      }
-    };
+    });
   }, []);
 
   // The override ends on time even if nobody touches the screen: drop it,
@@ -544,7 +593,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     const t = setTimeout(() => {
       clearStaffOverride();
       clearOverridePinCaches();
-      broadcastAuthSync('override_ended');
+      broadcastAuthSyncEvent('override_ended');
       window.location.reload();
     }, ms + 250);
     return () => clearTimeout(t);
@@ -553,7 +602,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
   const endOverride = () => {
     clearStaffOverride();
     clearOverridePinCaches();
-    broadcastAuthSync('override_ended');
+    broadcastAuthSyncEvent('override_ended');
     window.location.reload();
   };
 
@@ -652,87 +701,11 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       console.warn('[CommanderLayout] signOut threw:', e?.message || e);
     }
 
-    try {
-      localStorage.removeItem('smarter-poker-auth');
-      localStorage.removeItem('smarter-poker-auth-backup');
-      localStorage.removeItem('sp-cached-header-user');
-      localStorage.removeItem('sp-vip-status');
-      localStorage.removeItem('sp-vip-tier');
-      localStorage.removeItem('sp-vip-proof');
-      const localSensitivePrefixes = [
-        'commander_cashier_customer_snapshot:',
-        'commander_payer_ein_',
-        'commander_offline_receipts:',
-        'commander_closeout_',
-        'commander_colorup_denoms_',
-        'commander_schedule_targets_',
-        'commander_seat_timers_',
-        'commander_house_rules_',
-        'commander_floor_phone_',
-        'cmd_push_interval_',
-        'commander_device_club:',
-      ];
-      Object.keys(localStorage || {})
-        .filter(
-          (k) =>
-            (k.startsWith('sb-') && k.endsWith('-auth-token')) ||
-            localSensitivePrefixes.some((p) => k.startsWith(p)),
-        )
-        .forEach((k) => localStorage.removeItem(k));
-    } catch (e) { console.warn('[App] Handled exception:', e); }
+    clearStaffOverride();
+    clearOverridePinCaches();
+    clearClientAuthAndSessionStorage();
 
-    [
-      'commander_staff',
-      'commander_venue',
-      'commander_subscription',
-      'commander_remember',
-      'commander_security_gate',
-      'commander_login_origin',
-      'commander_branding',
-      'commander_active_venue_id',
-      'commander_expired_recovery_ts',
-      'club_page_popup_dismissed',
-      'commander_header_portrait',
-      'commander_offline_write_queue',
-      'commander_offline_idb_queue',
-      'commander_conflict_bus_v1',
-      'commander_sandbox_mode',
-      'commander_venue_tz',
-    ].forEach((k) => { try { localStorage.removeItem(k); } catch { /* private mode */ } });
-
-    try {
-      const sessionSensitivePrefixes = [
-        'pin_unlock_',
-        'cmd_verified_pin_',
-        'commander.card_adj.',
-        'commander.prepaid.',
-        'commander.membership.',
-        'cmd_cage_bank_',
-        'commander_tournament_list_',
-        'commander_op_key_',
-        'commander_director_',
-        'commander_ticket_',
-      ];
-      Object.keys(sessionStorage || {}).forEach((k) => {
-        if (sessionSensitivePrefixes.some((p) => k.startsWith(p))) sessionStorage.removeItem(k);
-      });
-      [
-        'commander_accounts_v2_cache',
-        'commander_nav_history',
-        'commander_staff_override',
-        'commander_return_url',
-        'commander_auto_bridge_ts',
-        'commander_expired_recovery_ts',
-        'commander_last_confirmed_clock',
-        'commander_starter_blueprint',
-        'commander_club_switch_notice',
-        'commander_first_party_perf_v1',
-        'sp_auth_confirmed',
-      ].forEach((k) => sessionStorage.removeItem(k));
-      sessionStorage.setItem('commander_explicit_logout', '1');
-    } catch (e) { console.warn('[App] Handled exception:', e); }
-
-    broadcastAuthSync('logout');
+    broadcastAuthSyncEvent('logout');
 
     // Best-effort purge of offline IndexedDB and Service Worker caches so shared
     // floor tablets retain zero cage/player/venue state across shifts.
@@ -799,7 +772,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         body: JSON.stringify({
           venue_id: venueId,
           pin_code: pinInput,
-          ...(canRoleAccessRoute(staff?.role, router.asPath.split(/[?#]/)[0]) ? {} : { purpose: 'override' }),
+          purpose: 'override',
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -812,12 +785,19 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         return;
       }
       if (verdict.outcome !== 'granted') {
+        setPinInput('');
         const nextAttempts = pinAttempts + 1;
         setPinAttempts(nextAttempts);
         if (nextAttempts >= 5) {
           setPinLockout(true);
           setPinError('Too Many Failed Attempts - Locked For 30 Seconds');
-          setTimeout(() => { setPinLockout(false); setPinAttempts(0); setPinError(''); }, 30000);
+          if (pinLockoutTimerRef.current) clearTimeout(pinLockoutTimerRef.current);
+          pinLockoutTimerRef.current = setTimeout(() => {
+            pinLockoutTimerRef.current = null;
+            setPinLockout(false);
+            setPinAttempts(0);
+            setPinError('');
+          }, 30000);
         } else {
           setPinError(`Invalid PIN (${5 - nextAttempts} Attempts Remaining)`);
         }
@@ -847,6 +827,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         }
         setGateStatus('allowed');
       } else {
+        setPinInput('');
         setPinError(`Access Denied - The ${verifiedRole} Role Does Not Have Permission For This Page`);
       }
     } catch (e) {
@@ -879,6 +860,10 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
   const currentTierConfig = getTierConfig(currentTier);
   const currentTierLabel = currentTierConfig?.name || 'Home Game';
   const { logoUrl: clubLogoUrl } = useClubBranding();
+  const resolvedHeaderExtra = headerExtra ?? headerStatusSlot ?? null;
+  const headerExtraContent = typeof resolvedHeaderExtra === 'function'
+    ? resolvedHeaderExtra({ staff, override, gateStatus, pathname: router.pathname })
+    : resolvedHeaderExtra;
 
   return (
     <>
@@ -1657,6 +1642,23 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               >
                 {clubPageId ? 'My Club Page' : 'Create Club Page'}
               </ClubNavItem>
+              {typeof onChangeOwnPin === 'function' && staff && (
+                <ClubNavItem
+                  className={override ? 'cmd-menu-item locked' : 'cmd-menu-item'}
+                  data-testid="cmd-change-own-pin-btn"
+                  disabled={Boolean(override)}
+                  aria-disabled={override ? 'true' : undefined}
+                  title={override ? 'End Manager Override To Change Your PIN' : 'Change My PIN'}
+                  onClick={() => {
+                    if (override) return;
+                    setMenuOpen(false);
+                    onChangeOwnPin(staff);
+                  }}
+                  icon={<Lock size={18} />}
+                >
+                  {override ? 'Change My PIN (End Override First)' : 'Change My PIN'}
+                </ClubNavItem>
+              )}
               <ClubNavItem className="cmd-menu-item danger" onClick={handleLogout} icon={<LogOut size={18} />}>
                 Sign Out
               </ClubNavItem>
@@ -1771,6 +1773,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         {gateStatus !== 'allowed' ? null : (
           <PushNotificationProvider>
             <CommanderEffectsProvider>
+              {headerExtraContent}
               {/* #SMARTERDESIGN page image header (2026-11-27), filled by the app. */}
               <PageHeaderSlot title={title} />
               {override && (
