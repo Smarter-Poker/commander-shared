@@ -10,7 +10,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolveRouteGate, SECURITY_GATE_STORAGE_KEY } from '../src/lib/commander/routeGate.js';
+import {
+  resolveRouteGate,
+  isPublicDocOrSetupRoute,
+  SECURITY_GATE_STORAGE_KEY,
+  SUBSCRIPTION_UPDATED_EVENT,
+} from '../src/lib/commander/routeGate.js';
 
 const layoutSrc = readFileSync(
   new URL('../src/components/commander/shared/CommanderLayout.jsx', import.meta.url),
@@ -95,11 +100,32 @@ test('resolveRouteGate: unauthorized roles remain blocked even when security gat
   );
 });
 
-test('resolveRouteGate: missing staff session fails closed immediately without settings sync', () => {
+test('resolveRouteGate: missing staff session fails closed on staff routes but allows public setup/docs routes', () => {
   assert.deepEqual(
     resolveRouteGate({ path: '/commander/tables', staff: null, securityGateSetting: 'off', unlocked: false, liveOverride: null }),
     { status: 'blocked', needsSettingsSync: false, reason: 'no_staff' },
   );
+  for (const path of ['/commander/downloads', '/commander/install', '/commander/docs', '/commander/docs/staff-guide', '/commander/docs/troubleshooting?q=1#top']) {
+    assert.equal(isPublicDocOrSetupRoute(path), true, path);
+    assert.deepEqual(
+      resolveRouteGate({ path, staff: null, securityGateSetting: null, unlocked: false, liveOverride: null }),
+      { status: 'allowed', needsSettingsSync: false, reason: 'public_doc_setup' },
+      `expected ${path} allowed without staff session`,
+    );
+  }
+  assert.equal(isPublicDocOrSetupRoute('/commander/tables'), false);
+  assert.equal(isPublicDocOrSetupRoute('/commander/settings'), false);
+  assert.equal(SUBSCRIPTION_UPDATED_EVENT, 'commander:subscription-updated');
+});
+
+test('CommanderLayout guards sidebar tier locks with tierKnown, syncs subscription updates, and redirects logged-out staff routes to login', () => {
+  assert.match(layoutSrc, /const isLocked = tierKnown && !canAccessRoute\(currentTier, item\.href\);/);
+  assert.match(layoutSrc, /const allowed = !tierKnown \|\| canAccessRoute\(currentTier, item\.href\);/);
+  assert.match(layoutSrc, /\{tierKnown && \(\s*<div className="cmd-menu-tier-badge">/);
+  assert.match(layoutSrc, /e\.key === 'commander_subscription'/);
+  assert.match(layoutSrc, /addEventListener\(SUBSCRIPTION_UPDATED_EVENT, syncTier\)/);
+  assert.match(layoutSrc, /if \(isPublicDocOrSetupRoute\(path\)\)/);
+  assert.match(layoutSrc, /router\.replace\('\/commander\/login'\)/);
 });
 
 test('CommanderLayout never defaults the PIN gate to visible and stays fail-closed during checking', () => {
