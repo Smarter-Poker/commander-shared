@@ -474,10 +474,14 @@ test('MemberDetailPanel enforces fail-closed View ID gating, PIN authorize_view,
     assert.match(panelSrc, /window\.addEventListener\('blur', handleWindowBlur\)/);
     assert.match(panelSrc, /const handleWindowBlur = \(\) => \{\s*clearIdImageViewer\(\);/);
 
-    // 6. Safe Re-Scan confirmation before launching IdCaptureModal when stored ID images exist
+    // 6. Safe Re-Scan confirmation before launching IdCaptureModal when stored ID images exist (including cashier boolean flags)
     assert.match(panelSrc, /Replace Existing Stored ID Images\?/);
     assert.match(panelSrc, /Confirm Replace/);
-    assert.match(panelSrc, /if \(activeFrontPath \|\| activeBackPath \|\| activeCapturedAt\)\s*\{\s*setShowRescanConfirm\(true\);/);
+    assert.match(panelSrc, /if \(activeHasFront \|\| activeHasBack \|\| activeCapturedAt\)\s*\{\s*setShowRescanConfirm\(true\);/);
+    assert.match(panelSrc, /!sanitizeOptionalText\(current\.id_number\)\s*&&\s*!sanitizeOptionalText\(current\.id_number_masked\)\s*&&\s*!current\.has_id_on_file/);
+    assert.match(panelSrc, /merged\.has_id_front = Boolean\(metaSource\.has_front\);/);
+    assert.match(panelSrc, /const deadlineMs = Date\.now\(\) \+ initialSeconds \* 1000;/);
+    assert.match(panelSrc, /<option value="id_card">Passport Card \/ Travel ID<\/option>/);
 
     // 7. Waiver status badge when waiver_signed_at is present
     assert.match(panelSrc, /activeMember\.waiver_signed_at && \(/);
