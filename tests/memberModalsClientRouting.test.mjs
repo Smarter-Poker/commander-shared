@@ -159,3 +159,19 @@ test('MemberDetailPanel and ScanMemberModal navigateCommanderRoute behavior cove
         assert.equal(pushed.length, 1, `${label}: rejected inputs never reach router.push`);
     }
 });
+
+test('ScanMemberModal supports no-Enter CMDV2 idle auto-lookup, duplicate-on-error debounce, and iPad camera recovery', () => {
+    const helpers = loadNavigationHelpers(scanSrc, ['isStructuredMemberScanInput']);
+    assert.equal(helpers.isStructuredMemberScanInput('CMDV2.1996.mem_123.17340000.abcdef0123456789'), true);
+    assert.equal(helpers.isStructuredMemberScanInput('CMD-1996-ABC12345'), true);
+    assert.equal(helpers.isStructuredMemberScanInput('https://commander.smarter.poker/commander/check-in/CMD-1996-ABC12345'), true);
+    assert.equal(helpers.isStructuredMemberScanInput('https://commander.smarter.poker/commander/kiosk?qr=CMD-1996-ABC12345'), true);
+    assert.equal(helpers.isStructuredMemberScanInput('CMDV2.1996.mem_123'), false, 'incomplete CMDV2 prefix must wait');
+    assert.equal(helpers.isStructuredMemberScanInput('Marcus'), false, 'plain name typing must not auto-trigger');
+    assert.match(scanSrc, /lastAttemptRef/);
+    assert.match(scanSrc, /visibilitychange/);
+    assert.match(scanSrc, /track\.onended|videoTrack\.onended/);
+    assert.match(scanSrc, /FACING_STORAGE_KEY/);
+    assert.match(scanSrc, /effective_photo_url/);
+    assert.match(scanSrc, /Resume Camera/);
+});
