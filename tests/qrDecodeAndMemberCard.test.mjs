@@ -43,7 +43,7 @@ test('qrDecode invokes a lazily registered WASM decoder once and decodes QR payl
     assert.equal(loads, 1);
 });
 
-test('MemberCard uses hidden iframe printing (zero tiny popup) and full-bleed landscape centered QR layout', () => {
+test('MemberCard uses hidden iframe printing (zero tiny popup) and supports both light and dark 62x48mm centered QR layouts', () => {
     const src = readFileSync(new URL('../src/components/commander/members/MemberCard.jsx', import.meta.url), 'utf8');
     assert.doesNotMatch(src, /window\.open\(/, 'MemberCard must never open a tiny popup window');
     assert.match(src, /data-commander-card-print-frame/);
@@ -51,7 +51,8 @@ test('MemberCard uses hidden iframe printing (zero tiny popup) and full-bleed la
     assert.match(src, /width:\s*100vw;\s*height:\s*100vh/);
     assert.match(src, /grid-template-columns:\s*1fr auto 1fr/);
     assert.match(src, /width:\s*52vh;\s*height:\s*52vh/);
-    assert.match(src, /quietZone:\s*1/);
+    assert.match(src, /print-color-adjust:\s*exact/);
+    assert.match(src, /quietZone:/);
     assert.doesNotMatch(src, /Valid At /);
     assert.doesNotMatch(src, /Scan At Desk/);
     assert.match(src, /await image\.decode\(\)/);
