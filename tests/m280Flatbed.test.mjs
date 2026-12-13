@@ -13,6 +13,7 @@ import {
     parseM280Status,
     parseM280ImageInfo,
     decodeM280PixelsToRgba,
+    renderM280FrameToCanvases,
     buildEnhancedFlatbedCanvas,
     mergeFlatbedFaceResults,
     decodeM280FlatbedFrame,
@@ -607,4 +608,157 @@ test('createM280FlatbedScanner.connect handles user picker cancellation and USB 
     assert.equal(failRes.ok, false);
     assert.equal(failRes.cancelled, false);
     assert.equal(errors.length, 1, 'non-cancelled USB error must notify onError');
+});
+
+test('decodeM280FlatbedFrame skips wasted green-channel pass on 0-field upside-down garbage and flips directly to 180 deg', async () => {
+    await withMockCanvasEnv(async ({ createdCanvases }) => {
+        const rawFrame = {
+            rgba: new Uint8ClampedArray(64 * 48 * 4).fill(210),
+            width: 64,
+            height: 48,
+            info: { datumX: 0, datumY: 0, cropWidth: 64, cropHeight: 48, rgbFormat: 1, angleDeg: 0, dpi: 272 },
+        };
+
+        let callCount = 0;
+        const decoded = await decodeM280FlatbedFrame(rawFrame, {
+            readLicenceFace: async () => {
+                callCount += 1;
+                // Orientation 1 (upside-down): passRight returns 0 fields, passFull returns only default id_type
+                if (callCount === 1) {
+                    return { ok: false, confidence: 0, reason: 'not-enough-identity', fields: {} };
+                }
+                if (callCount === 2) {
+                    return { ok: false, confidence: 0, reason: 'not-enough-identity', fields: { id_type: 'drivers_license' } };
+                }
+                // Orientation 2 (180 deg): passRight + passFull read the real card with id_number
+                return {
+                    ok: true,
+                    confidence: 92,
+                    meta: { source: 'face', state: 'IL', issueDate: '2021-08-15' },
+                    fields: {
+                        first_name: 'Daniel',
+                        last_name: 'Smith',
+                        date_of_birth: '1985-08-15',
+                        id_number: 'B212-1234-5678',
+                        id_state: 'IL',
+                    },
+                };
+            },
+            hasFaceReader: () => true,
+        });
+
+        assert.equal(decoded.ok, true);
+        assert.equal(decoded.orientation, 'rotated180');
+        assert.equal(decoded.fields.id_number, 'B212-1234-5678');
+        assert.equal(callCount, 4, 'must run 2 passes upright (no wasted green pass) + 2 passes rotated180');
+        for (const c of createdCanvases) {
+            assert.equal(c.width, 0);
+            assert.equal(c.height, 0);
+        }
+    });
+});
+
+test('mergeFlatbedFaceResults never lets null/undefined meta from pass 1 clobber real issueDate or state from later passes', () => {
+    const pass1 = {
+        ok: true,
+        confidence: 70,
+        meta: { source: 'face', issueDate: null, state: undefined, engineConfidence: 81 },
+        fields: { first_name: 'Daniel', last_name: 'Smith', date_of_birth: '1985-08-15' },
+    };
+    const pass2 = {
+        ok: true,
+        confidence: 74,
+        meta: { source: 'face', issueDate: '2021-08-15', state: null, engineConfidence: 76 },
+        fields: { id_expiry: '2029-08-15' },
+    };
+    const passGreen = {
+        ok: false,
+        confidence: 22,
+        meta: { source: 'face', issueDate: null, state: 'IL' },
+        fields: { id_number: 'B212-1234-5678', id_state: 'IL' },
+    };
+    const merged = mergeFlatbedFaceResults(pass1, pass2, passGreen);
+    assert.equal(merged.ok, true);
+    assert.equal(merged.meta.issueDate, '2021-08-15');
+    assert.equal(merged.meta.state, 'IL');
+    assert.equal(merged.meta.engineConfidence, 81);
+    assert.equal(merged.fields.id_number, 'B212-1234-5678');
+});
+
+test('captureRawFrame zeroes rawBuffer in finally even when USB transfer stalls mid-frame', async () => {
+    const totalBytes = M280_RAW_WIDTH * M280_RAW_HEIGHT * 2;
+    let xferCount = 0;
+    const mockDevice = {
+        vendorId: M280_USB_VENDOR_ID,
+        productId: 0x0282,
+        opened: false,
+        configuration: { configurationValue: 1 },
+        open: async () => { mockDevice.opened = true; },
+        close: async () => { mockDevice.opened = false; },
+        claimInterface: async () => {},
+        releaseInterface: async () => {},
+        clearHalt: async () => {},
+        controlTransferIn: async (setup) => {
+            if (setup.request === M280_COMMANDS.GET_STATE) {
+                return { status: 'ok', data: new DataView(new Uint8Array([0x11, 0x00]).buffer) };
+            }
+            const buf = Uint8Array.from(Buffer.from('00310069037c0234018e0000017c011000000000', 'hex'));
+            return { status: 'ok', data: new DataView(buf.buffer) };
+        },
+        controlTransferOut: async () => ({ status: 'ok' }),
+        transferIn: async (_ep, want) => {
+            xferCount += 1;
+            if (xferCount === 1) {
+                const chunk = new Uint8Array(want).fill(0xAA);
+                return { status: 'ok', data: new DataView(chunk.buffer) };
+            }
+            return { status: 'stall', data: null };
+        },
+    };
+    const mockUsb = {
+        requestDevice: async () => mockDevice,
+        getDevices: async () => [mockDevice],
+        addEventListener: () => {},
+        removeEventListener: () => {},
+    };
+
+    const scanner = createM280FlatbedScanner({ usb: mockUsb, pollMs: 0 });
+    assert.equal((await scanner.connect()).ok, true);
+
+    const origFill = Uint8Array.prototype.fill;
+    let rawBufferZeroed = false;
+    Uint8Array.prototype.fill = function patchedFill(val, ...rest) {
+        if (this.byteLength === totalBytes && val === 0) {
+            rawBufferZeroed = true;
+        }
+        return origFill.call(this, val, ...rest);
+    };
+    try {
+        const res = await scanner.captureRawFrame();
+        assert.equal(res.ok, false);
+        assert.equal(rawBufferZeroed, true, 'rawBuffer must be zeroed in finally even after USB stall');
+        assert.equal(scanner.getState().status, 'connected');
+    } finally {
+        Uint8Array.prototype.fill = origFill;
+        await scanner.dispose();
+    }
+});
+
+test('renderM280FrameToCanvases zeroes intermediate rgba buffer after putImageData while keeping rendered canvases intact until dispose', async () => {
+    await withMockCanvasEnv(() => {
+        const rgba = new Uint8ClampedArray(32 * 24 * 4).fill(180);
+        const rendered = renderM280FrameToCanvases(rgba, 32, 24, {
+            datumX: 0, datumY: 0, cropWidth: 32, cropHeight: 24, angleDeg: 0,
+        });
+        assert.ok(rendered);
+        assert.equal(rgba.every((b) => b === 0), true, 'intermediate rgba buffer must be zeroed after putImageData');
+        assert.equal(rendered.fullCanvas.width, 32);
+        assert.equal(rendered.croppedCanvas.width, 32);
+        assert.equal(rendered.rotated180Canvas.width, 32);
+        assert.equal(rendered.fullCanvas.lastPutImageData.data[0], 180, 'painted canvas pixels stay intact until dispose');
+        rendered.dispose();
+        assert.equal(rendered.fullCanvas.width, 0);
+        assert.equal(rendered.croppedCanvas.width, 0);
+        assert.equal(rendered.rotated180Canvas.width, 0);
+    });
 });

@@ -447,3 +447,200 @@ test('the operator is told the fields came from the printed side', () => {
     // The button must not claim barcode certainty for a face read.
     assert.match(src, /Use These Details After Checking/);
 });
+
+// ---------------------------------------------------------------------------
+// HARDENING REGRESSION SUITE (2026-12-13)
+// ---------------------------------------------------------------------------
+
+test('state false-match guard: street names and person names never override city/state/ZIP address state', () => {
+    // Street name containing a full state name ("123 CALIFORNIA AVE") in Illinois
+    assert.equal(findState(toLines('123 CALIFORNIA AVE, CHICAGO, IL 60601')), 'IL');
+    assert.equal(findState(toLines('ILLINOIS\nDRIVER LICENSE\n8 123 CALIFORNIA AVE\nCHICAGO, IL 60601')), 'IL');
+
+    const streetCollisionCard = `ILLINOIS
+DRIVER'S LICENSE
+4d DLN B212-1234-5678
+1 WASHINGTON
+2 VIRGINIA
+3 DOB 08/15/1985
+4b EXP 08/15/2029
+8 123 CALIFORNIA AVE
+CHICAGO, IL 60601`;
+    const parsed = parseLicenceFace(streetCollisionCard);
+    assert.equal(parsed.ok, true);
+    assert.equal(parsed.fields.id_state, 'IL');
+    assert.equal(parsed.fields.address_state, 'IL');
+    assert.equal(parsed.fields.address_street, '123 California Ave');
+
+    // Missing header state + person named Virginia + street named California Ave -> still IL from address
+    const noHeaderCard = `DRIVER'S LICENSE
+4d DLN B212-1234-5678
+1 WASHINGTON
+2 VIRGINIA
+3 DOB 08/15/1985
+8 123 CALIFORNIA AVE
+CHICAGO, IL 60601`;
+    assert.equal(parseLicenceFace(noHeaderCard).fields.id_state, 'IL');
+
+    // Without an address line, AAMVA name lines and lines below the top 4 header lines must not match STATE_NAMES
+    assert.equal(findState(toLines('DRIVER LICENSE\n1 WASHINGTON\n2 VIRGINIA\n3 DOB 08/15/1985\n8 123 CALIFORNIA AVE')), null);
+
+    // Longest-name-first matching resolves WEST VIRGINIA as WV rather than VA
+    assert.equal(findState(toLines('WEST VIRGINIA\nDRIVER LICENSE\n1 SMITH\n2 JOHN')), 'WV');
+
+    // "ID 12345" licence-number text must never false-match Idaho
+    assert.equal(findState(toLines('NEW YORK\nDRIVER LICENSE\nID 12345\n1 SMITH')), 'NY');
+});
+
+test('dateFor truncates before adjacent AAMVA labels and never skips to line i+2 when a label sits alone', () => {
+    // Side-by-side: garbled DOB followed by valid 4a ISS on the same line
+    const sideBySide = `ILLINOIS
+DRIVER'S LICENSE
+4d DLN B212-1234-5678
+1 SMITH
+2 DANIEL
+3 DOB [garbled] 4a ISS 08/15/2021
+4b EXP 08/15/2029`;
+    const out1 = parseLicenceFace(sideBySide);
+    assert.equal(out1.fields.date_of_birth, undefined, 'garbled 3 DOB must never steal 4a ISS date');
+    assert.equal(out1.meta.issueDate, '2021-08-15');
+    assert.equal(out1.fields.id_expiry, '2029-08-15');
+
+    // Side-by-side: garbled 4b EXP followed by valid 4a ISS
+    const garbledExp = `NEVADA
+DRIVER LICENSE
+1 SMITH
+2 DANIEL
+3 DOB 08/15/1985
+4b EXP --- 4a ISS 08/15/2021`;
+    const out2 = parseLicenceFace(garbledExp);
+    assert.equal(out2.fields.id_expiry, undefined, 'garbled 4b EXP must never steal 4a ISS date');
+    assert.equal(out2.meta.issueDate, '2021-08-15');
+
+    // Side-by-side: garbled 4a ISS followed by 3 DOB
+    const garbledIss = `NEVADA
+DRIVER LICENSE
+1 SMITH
+2 DANIEL
+4a ISS --- 3 DOB 08/15/1985`;
+    const out3 = parseLicenceFace(garbledIss);
+    assert.equal(out3.meta.issueDate, null, 'garbled 4a ISS must never steal 3 DOB date');
+    assert.equal(out3.fields.date_of_birth, '1985-08-15');
+
+    // Single-digit month "3/02/2028" is not mistakenly truncated as field label "3"
+    const marchExp = `CALIFORNIA
+DRIVER LICENSE
+1 SMITH
+2 DANIEL
+3 DOB 08/15/1985
+4b EXP 3/02/2028`;
+    assert.equal(parseLicenceFace(marchExp).fields.id_expiry, '2028-03-02');
+
+    // Label alone on a line followed by non-date line must NEVER skip to i+2
+    const standaloneSkip = `TEXAS
+DRIVER LICENSE
+1 SMITH
+2 DANIEL
+DOB
+[unreadable]
+08/15/2029`;
+    assert.equal(parseLicenceFace(standaloneSkip).fields.date_of_birth, undefined);
+
+    const standaloneLabelBeforeExp = `TEXAS
+DRIVER LICENSE
+1 SMITH
+2 DANIEL
+DOB
+1 SMITH
+4b EXP 08/15/2029`;
+    const out5 = parseLicenceFace(standaloneLabelBeforeExp);
+    assert.equal(out5.fields.date_of_birth, undefined);
+    assert.equal(out5.fields.id_expiry, '2029-08-15');
+
+    // Valid wrapped label ("4b EXP\n08/15/2029") still parses cleanly
+    const validWrap = `NEVADA
+DRIVER LICENSE
+1 SMITH
+2 DANIEL
+3 DOB 08/15/1985
+4b EXP
+08/15/2029`;
+    assert.equal(parseLicenceFace(validWrap).fields.id_expiry, '2029-08-15');
+});
+
+test('id_number guard rejects DL CLASS / DL RESTR fallthrough and 40 street-address lines', () => {
+    // DL CLASS D / DL RESTR: NONE must never fall through to next line's number
+    assert.equal(findIdNumber(toLines('DL CLASS D\n12345678')), '');
+    assert.equal(findIdNumber(toLines('DL RESTR: NONE\n98765432')), '');
+    assert.equal(findIdNumber(toLines('DL CLASS D\n12345 OAK ST')), '');
+    // When a real DL line follows DL CLASS D, the real DL line still matches
+    assert.equal(findIdNumber(toLines('DL CLASS D\nDL D1234567')), 'D1234567');
+
+    // Lookalike "40" must reject street addresses and ordinals like "40 W 123RD ST"
+    const streetCases = [
+        '40 W 123RD ST',
+        '40 E 105TH AVE',
+        '40 123456 MAIN RD',
+        '40 123456 OAK DR',
+        '40 123456 SUNSET BLVD',
+        '40 123456 ELM CT',
+        '40 123456 MAPLE LN',
+        '40 123456 STATE HWY',
+        '40 123456 PARK PL',
+        '40 123456 HARBOR WAY',
+        '40 123456 LAKE PKWY',
+    ];
+    for (const street of streetCases) {
+        assert.equal(findIdNumber(toLines(street)), '', `street "${street}" must never be extracted as id_number`);
+    }
+    // Real OCR lookalike "40 B212-1234-5678" still extracts cleanly
+    assert.equal(findIdNumber(toLines('40 B212-1234-5678')), 'B212-1234-5678');
+});
+
+test('address label 8 skips earlier date lines like 8/15/2029 and reads 8 123 MAIN ST', () => {
+    const cardWithEarlyEightDate = `ILLINOIS
+DRIVER'S LICENSE
+4d DLN B212-1234-5678
+1 SMITH
+2 DANIEL
+3 DOB 08/15/1985
+8/15/2029
+8-15-1990
+8/15/2029 EXP
+8 123 MAIN ST
+CHICAGO, IL 60601`;
+    const out = parseLicenceFace(cardWithEarlyEightDate);
+    assert.equal(out.ok, true);
+    assert.equal(out.fields.address_street, '123 Main St');
+    assert.equal(out.fields.address_city, 'Chicago');
+    assert.equal(out.fields.address_state, 'IL');
+    assert.equal(out.fields.address_zip, '60601');
+});
+
+test('supports spaced multi-group DL numbers (NY/PA/FL/WI), careful ID label, and uppercase looksLikeLicenceFace', () => {
+    // New York: ID 123 456 789
+    assert.equal(findIdNumber(toLines('NEW YORK\nDRIVER LICENSE\nID 123 456 789')), '123456789');
+    assert.equal(findIdNumber(toLines('NEW YORK\nDRIVER LICENSE\nID: 123 456 789 4b EXP 08/15/2029')), '123456789');
+    assert.equal(findIdNumber(toLines('NEW YORK\nDRIVER LICENSE\nID 123 456 789 15 SEX M')), '123456789');
+    assert.equal(findIdNumber(toLines('NEW YORK\nDRIVER LICENSE\nID\n123 456 789')), '123456789');
+    assert.equal(findIdNumber(toLines('NEW YORK\nDRIVER LICENSE\n4d ID 123 456 789')), '123456789');
+
+    // Pennsylvania: 12 345 678
+    assert.equal(findIdNumber(toLines('PENNSYLVANIA\nDRIVER LICENSE\nDLN 12 345 678')), '12345678');
+
+    // Florida & Wisconsin spaced alphanumeric groups
+    assert.equal(findIdNumber(toLines('FLORIDA\nDRIVER LICENSE\n4d S530 123 85 123 0')), 'S530-123-85-123-0');
+    assert.equal(findIdNumber(toLines('WISCONSIN\nDRIVER LICENSE\n4d S530 1658 5227 01')), 'S530-1658-5227-01');
+
+    // Disallowed bare ID contexts, phones, and spaced dates are rejected
+    assert.equal(findIdNumber(toLines('TEXAS STATE ID\n987654321')), '');
+    assert.equal(findIdNumber(toLines('REAL ID\n987654321')), '');
+    assert.equal(findIdNumber(toLines('ID CARD\n987654321')), '');
+    assert.equal(findIdNumber(toLines('BOISE, ID 83702')), '');
+    assert.equal(findIdNumber(toLines('DLN 555 123 4567')), '');
+    assert.equal(findIdNumber(toLines('DLN 08 15 2029')), '');
+
+    // looksLikeLicenceFace matches 4d/4b numeral-only cards after uppercasing
+    assert.equal(looksLikeLicenceFace('4d 12345678\n4b 08/15/2029\n1 SMITH'), true);
+    assert.equal(looksLikeLicenceFace('1 SMITH\n4D 12345678\n4B 08/15/2029'), true);
+});
