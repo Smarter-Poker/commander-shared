@@ -580,15 +580,19 @@ test('MemberDetailPanel fails closed on canViewIdImages, masks non-supervisor ID
     assert.ok(new Set(fillCalls.map((c) => c[2])).size >= 2, 'watermark must tile across multiple X positions');
     assert.ok(new Set(fillCalls.map((c) => c[3])).size >= 2, 'watermark must tile across multiple Y positions');
 
-    // Frontend H1: shouldUpdateMemberIdExpiry fills missing expiry and upgrades expired -> valid renewed expiry only
+    // Frontend H1 + Review M1: shouldUpdateMemberIdExpiry uses local calendar date, fills missing expiry,
+    // and upgrades expired or pre-expiry renewed IDs to later valid expiry dates (never downgrades).
     const { shouldUpdateMemberIdExpiry } = loadMemberDetailHelpers();
-    const refNow = new Date('2026-12-13T12:00:00Z');
+    const refNow = new Date(2026, 11, 13, 23, 30, 0); // local 2026-12-13 23:30 (prevents UTC evening off-by-one)
     assert.equal(shouldUpdateMemberIdExpiry(null, '2030-05-01', refNow), '2030-05-01');
-    assert.equal(shouldUpdateMemberIdExpiry('', '2026-12-13', refNow), '2026-12-13');
+    assert.equal(shouldUpdateMemberIdExpiry('', '2026-12-13', refNow), '2026-12-13', 'ID expiring today in local time stays valid');
     assert.equal(shouldUpdateMemberIdExpiry(null, '2025-01-01', refNow), null, 'expired scanned ID must not overwrite missing expiry');
     assert.equal(shouldUpdateMemberIdExpiry('2025-01-01', '2031-08-15', refNow), '2031-08-15', 'renewed future expiry replaces expired expiry');
-    assert.equal(shouldUpdateMemberIdExpiry('2029-01-01', '2031-08-15', refNow), null, 'valid unexpired expiry must not be overwritten');
+    assert.equal(shouldUpdateMemberIdExpiry('2029-01-01', '2031-08-15', refNow), '2031-08-15', 'pre-expiry renewal upgrades to later expiry');
+    assert.equal(shouldUpdateMemberIdExpiry('2029-01-01', '2028-01-01', refNow), null, 'earlier expiry must not downgrade existing valid expiry');
+    assert.equal(shouldUpdateMemberIdExpiry('2029-01-01', '2029-01-01', refNow), null, 'identical expiry requires no update');
     assert.equal(shouldUpdateMemberIdExpiry('2025-01-01', '2026-01-01', refNow), null, 'expired scan must not replace expired expiry');
+    assert.match(panelSrc, /activeMember\.id_number_masked === undefined && Boolean\(activeMember\.has_id_on_file\)/, 'Review M2: cashier edit only locks ID Number when masked value exists or legacy unhydrated');
 });
 
 test('MemberDetailPanel enforces fail-closed View ID gating, PIN authorize_view, X-Id-View-Token, 60s timer, visibilitychange/blur wipe, re-scan confirm, and waiver badge', () => {
