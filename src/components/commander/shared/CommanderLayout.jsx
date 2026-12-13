@@ -393,6 +393,11 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       .then((res) => (res.ok ? res.json().catch(() => ({})) : null))
       .then((json) => {
         if (cancelled) return;
+        if (json?.data?.theme_config) {
+          import('../../../lib/commander/themeMode')
+            .then((m) => m.writeCachedVenueTheme(json.data.theme_config, json.data?.venue_profile?.timezone || null))
+            .catch(() => {});
+        }
         const enabled = json?.data?.security_gate_enabled;
         if (enabled === false) {
           try { localStorage.setItem(SECURITY_GATE_STORAGE_KEY, 'off'); } catch (_) {}
