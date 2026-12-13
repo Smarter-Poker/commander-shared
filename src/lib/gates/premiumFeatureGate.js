@@ -300,13 +300,17 @@ export async function purchaseFeatureAccess(userId, featureKey, cost, durationHo
         });
 
     if (accessError) {
-        // Refund on failure - award back the diamonds
-        await supabase.rpc('award_diamonds', {
-            p_user_id: userId,
-            p_amount: cost,
-            p_source: 'feature_unlock_refund',
-            p_metadata: { feature_key: featureKey, reason: 'access_grant_failed' }
-        }).catch(e => console.warn('[App] Handled promise rejection:', e?.message || e));
+        // Refund on failure - award back the diamonds (never chain .catch() on Supabase query builders)
+        try {
+            await supabase.rpc('award_diamonds', {
+                p_user_id: userId,
+                p_amount: cost,
+                p_source: 'feature_unlock_refund',
+                p_metadata: { feature_key: featureKey, reason: 'access_grant_failed' }
+            });
+        } catch (e) {
+            console.warn('[App] Handled promise rejection:', e?.message || e);
+        }
         return { success: false, error: 'Failed to grant access' };
     }
 
@@ -422,35 +426,46 @@ export async function purchaseVipWithDiamonds(userId) {
         .eq('id', userId);
 
     if (vipError) {
-        // Refund on failure
-        await supabase.rpc('award_diamonds', {
-            p_user_id: userId,
-            p_amount: VIP_DIAMOND_COST,
-            p_source: 'vip_membership_refund',
-            p_metadata: { reason: 'vip_activation_failed' }
-        }).catch(() => {
-            supabase.rpc('add_diamonds_to_balance', {
+        // Refund on failure (never chain .catch() on Supabase query builders)
+        try {
+            const { error: refundErr } = await supabase.rpc('award_diamonds', {
                 p_user_id: userId,
                 p_amount: VIP_DIAMOND_COST,
-                p_type: 'vip_membership_refund',
-                p_description: 'VIP membership refund (activation failed)',
-                p_reference_id: null
-            }).catch(e => console.warn('[App] Handled promise rejection:', e?.message || e));
-        });
+                p_source: 'vip_membership_refund',
+                p_metadata: { reason: 'vip_activation_failed' }
+            });
+            if (refundErr) throw refundErr;
+        } catch {
+            try {
+                await supabase.rpc('add_diamonds_to_balance', {
+                    p_user_id: userId,
+                    p_amount: VIP_DIAMOND_COST,
+                    p_type: 'vip_membership_refund',
+                    p_description: 'VIP membership refund (activation failed)',
+                    p_reference_id: null
+                });
+            } catch (e) {
+                console.warn('[App] Handled promise rejection:', e?.message || e);
+            }
+        }
         return { success: false, error: 'Failed to activate VIP' };
     }
 
-    // Record in vip_subscriptions (non-critical, ignore errors)
-    await supabase.from('vip_subscriptions').upsert({
-        user_id: userId,
-        tier: 'monthly',
-        status: 'active',
-        price_usd: 0,
-        current_period_start: new Date().toISOString(),
-        current_period_end: expiresAt.toISOString(),
-        stripe_subscription_id: `diamond_${userId}_${Date.now()}`,
-        updated_at: new Date().toISOString()
-    }, { onConflict: 'user_id' }).catch(e => console.warn('[App] Handled promise rejection:', e?.message || e));
+    // Record in vip_subscriptions (non-critical, ignore errors; never chain .catch() on Supabase query builders)
+    try {
+        await supabase.from('vip_subscriptions').upsert({
+            user_id: userId,
+            tier: 'monthly',
+            status: 'active',
+            price_usd: 0,
+            current_period_start: new Date().toISOString(),
+            current_period_end: expiresAt.toISOString(),
+            stripe_subscription_id: `diamond_${userId}_${Date.now()}`,
+            updated_at: new Date().toISOString()
+        }, { onConflict: 'user_id' });
+    } catch (e) {
+        console.warn('[App] Handled promise rejection:', e?.message || e);
+    }
 
     // 🚌 BUS EVENT: Notify the EventBus of VIP diamond purchase
     busEmit.diamondsSpent(VIP_DIAMOND_COST, 'VIP Diamond Membership');
