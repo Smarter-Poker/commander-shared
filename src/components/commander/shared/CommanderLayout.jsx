@@ -97,6 +97,9 @@ const NAV_ITEMS = [
 // hidden unless staff choose it on this device, and one tap brings it all back.
 const MENU_ESSENTIALS_KEY = 'commander_menu_essentials_only';
 const STAFF_LANG_KEY = 'commander_staff_lang';
+const PIN_DIGITS_REGEX = /^\d{4}$/;
+const AUTH_SYNC_CHANNEL = 'commander_auth_sync';
+const AUTH_SYNC_STORAGE_KEY = 'commander_auth_sync_event';
 
 // club-page-reminder:start
 // Offered to whoever runs the room, on the dashboard only, at most weekly.
@@ -422,6 +425,11 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     };
   }, [staff, staffLoaded, router.asPath, gateSyncTick]);
 
+  const signingOutRef = useRef(false);
+  const authSyncChannelRef = useRef(null);
+  const handledAuthSyncRef = useRef(new Set());
+  const overrideReloadingRef = useRef(false);
+
   const clearOverridePinCaches = () => {
     try {
       Object.keys(sessionStorage || {}).forEach((k) => {
@@ -432,14 +440,111 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     } catch (_) { /* storage unavailable */ }
   };
 
-  // The override ends on time even if nobody touches the screen: drop it and
-  // reload, which puts the PIN gate back in front of the page.
+  const broadcastAuthSync = (type) => {
+    if (type !== 'logout' && type !== 'override_ended') return;
+    const eventPayload = { type, ts: Date.now() };
+    try {
+      if (authSyncChannelRef.current) {
+        authSyncChannelRef.current.postMessage(eventPayload);
+      } else if (typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel(AUTH_SYNC_CHANNEL);
+        channel.postMessage(eventPayload);
+        channel.close();
+      }
+    } catch (_) { /* BroadcastChannel unavailable */ }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(AUTH_SYNC_STORAGE_KEY, JSON.stringify(eventPayload));
+      }
+    } catch (_) { /* storage unavailable in private mode */ }
+  };
+
+  // Cross-tab logout & override-end synchronization (BroadcastChannel + localStorage fallback).
+  useEffect(() => {
+    const applyAuthSyncEvent = (rawEvent) => {
+      const eventData = rawEvent && typeof rawEvent === 'object' ? rawEvent : null;
+      if (!eventData || (eventData.type !== 'logout' && eventData.type !== 'override_ended')) return;
+      const eventKey = `${eventData.type}:${eventData.ts ?? ''}`;
+      if (handledAuthSyncRef.current.has(eventKey)) return;
+      if (handledAuthSyncRef.current.size > 50) handledAuthSyncRef.current.clear();
+      handledAuthSyncRef.current.add(eventKey);
+
+      if (eventData.type === 'logout') {
+        if (signingOutRef.current) return;
+        signingOutRef.current = true;
+        clearStaffOverride();
+        clearOverridePinCaches();
+        try {
+          Object.keys(sessionStorage || {}).forEach((k) => {
+            if (k.startsWith('pin_unlock_')) sessionStorage.removeItem(k);
+          });
+          sessionStorage.setItem('commander_explicit_logout', '1');
+        } catch (_) { /* storage unavailable */ }
+        setOverride(null);
+        setStaff(null);
+        window.location.href = '/commander/login';
+        return;
+      }
+
+      if (eventData.type === 'override_ended') {
+        if (overrideReloadingRef.current) return;
+        overrideReloadingRef.current = true;
+        clearStaffOverride();
+        clearOverridePinCaches();
+        try {
+          Object.keys(sessionStorage || {}).forEach((k) => {
+            if (k.startsWith('pin_unlock_')) sessionStorage.removeItem(k);
+          });
+        } catch (_) { /* storage unavailable */ }
+        setOverride(null);
+        window.location.reload();
+      }
+    };
+
+    let channel = null;
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        channel = new BroadcastChannel(AUTH_SYNC_CHANNEL);
+        authSyncChannelRef.current = channel;
+        channel.onmessage = (event) => applyAuthSyncEvent(event?.data);
+      }
+    } catch (_) { /* BroadcastChannel unavailable */ }
+
+    const onAuthSyncStorage = (e) => {
+      if (!e || e.key !== AUTH_SYNC_STORAGE_KEY || !e.newValue) return;
+      try {
+        applyAuthSyncEvent(JSON.parse(e.newValue));
+      } catch (_) { /* malformed storage payload */ }
+    };
+    try {
+      window.addEventListener('storage', onAuthSyncStorage);
+    } catch (_) { /* storage event unavailable */ }
+
+    return () => {
+      try {
+        window.removeEventListener('storage', onAuthSyncStorage);
+      } catch (_) { /* ignore */ }
+      if (channel) {
+        try {
+          channel.onmessage = null;
+          channel.close();
+        } catch (_) { /* ignore */ }
+        if (authSyncChannelRef.current === channel) {
+          authSyncChannelRef.current = null;
+        }
+      }
+    };
+  }, []);
+
+  // The override ends on time even if nobody touches the screen: drop it,
+  // broadcast to other tabs, and reload, which puts the PIN gate back in front of the page.
   useEffect(() => {
     if (!override?.expires_at) return undefined;
     const ms = Math.max(0, Number(override.expires_at) - Date.now());
     const t = setTimeout(() => {
       clearStaffOverride();
       clearOverridePinCaches();
+      broadcastAuthSync('override_ended');
       window.location.reload();
     }, ms + 250);
     return () => clearTimeout(t);
@@ -448,6 +553,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
   const endOverride = () => {
     clearStaffOverride();
     clearOverridePinCaches();
+    broadcastAuthSync('override_ended');
     window.location.reload();
   };
 
@@ -524,9 +630,9 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
    * 3. Unconditionally remove platform auth tokens (smarter-poker-auth, backup,
    *    sb-*-auth-token) and all Commander localStorage/sessionStorage sensitive state.
    * 4. Set commander_explicit_logout = '1' so login.js stands down once instead of
-   *    silently re-authenticating, then best-effort purge IndexedDB & SW caches.
+   *    silently re-authenticating, broadcast cross-tab logout, then best-effort purge
+   *    IndexedDB & SW caches.
    */
-  const signingOutRef = useRef(false);
   const handleLogout = async () => {
     if (signingOutRef.current) return;
     signingOutRef.current = true;
@@ -626,6 +732,8 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       sessionStorage.setItem('commander_explicit_logout', '1');
     } catch (e) { console.warn('[App] Handled exception:', e); }
 
+    broadcastAuthSync('logout');
+
     // Best-effort purge of offline IndexedDB and Service Worker caches so shared
     // floor tablets retain zero cage/player/venue state across shifts.
     try {
@@ -661,8 +769,8 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       setPinError('Too Many Attempts - Wait 30 Seconds');
       return;
     }
-    if (!pinInput || pinInput.length < 4) {
-      setPinError('Enter At Least 4 Digits');
+    if (!PIN_DIGITS_REGEX.test(pinInput) || pinInput.length !== 4) {
+      setPinError('Enter 4-Digit PIN');
       return;
     }
     // Get venue_id from staff session or localStorage fallback
@@ -1618,17 +1726,19 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               <h2 className="cmd-pin-gate-title">Access Restricted</h2>
               <p className="cmd-pin-gate-subtitle">
                 This Page Requires Elevated Permissions.<br />
-                Enter An Authorized PIN To Continue.
+                Enter An Authorized 4-Digit PIN To Continue.
               </p>
               <input
                 type="password"
                 inputMode="numeric"
-                maxLength={6}
+                pattern="[0-9]*"
+                autoComplete="off"
+                maxLength={4}
                 className="cmd-pin-gate-input"
                 placeholder="• • • •"
                 value={pinInput}
                 onChange={(e) => {
-                  setPinInput(e.target.value.replace(/\D/g, ''));
+                  setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4));
                   setPinError('');
                 }}
                 onKeyDown={(e) => { if (e.key === 'Enter') handlePinSubmit(); }}
@@ -1638,7 +1748,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
               <ClubButton
                 className="cmd-pin-gate-btn"
                 onClick={handlePinSubmit}
-                disabled={pinLoading || pinInput.length < 4}
+                disabled={pinLoading || pinInput.length !== 4}
                 loading={pinLoading}
               >
                 Unlock

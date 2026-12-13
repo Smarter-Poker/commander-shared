@@ -2,14 +2,18 @@
  * Forensic hardening regression tests for:
  *   1. CommanderLayout.jsx:
  *      - `x-staff-session` attachment on POST /api/commander/staff/verify-pin
+ *      - Strict 4-digit PIN enforcement (`maxLength={4}`, `/^\d{4}$/`, `'Enter 4-Digit PIN'`)
  *      - `cmd_verified_pin_` & `commander.card_adj.` sweep on override expiry & endOverride
+ *      - Cross-tab logout & override-end synchronization (`BroadcastChannel('commander_auth_sync')`
+ *        + `storage` fallback via `commander_auth_sync_event`, private-mode safe, teardown clean)
  *      - Full hardened `handleLogout` (pin-logout, signOut `{ error }` check,
  *        platform auth + Commander localStorage/sessionStorage purge,
- *        `commander_explicit_logout = '1'`, IndexedDB & SW cache purge)
+ *        `commander_explicit_logout = '1'`, cross-tab broadcast, IndexedDB & SW cache purge)
  *   2. MemberDetailPanel.jsx:
+ *      - Strict 4-digit numeric PIN enforcement (`maxLength={4}`, `'Enter Your 4-Digit Staff PIN'`)
+ *      - Touch-friendly 0-9 numeric keypad + 4 PIN dots synced with hardware keyboard entry
  *      - `purpose: 'override'` on POST /api/commander/staff/verify-pin
- *      - HTTP >= 500 handling preserving entered PIN digits & House Title Case copy
- *      - HTTP === 429 rate-limit error surfacing
+ *      - HTTP >= 500 & 429 handling preserving entered 4 PIN digits & House Title Case copy
  *      - Accurate PIN modal heading ('Verify Staff PIN' vs 'Manager PIN Required')
  *        and pre-submit `MANAGER_ROLES` enforcement on tier/banned/suspended/balance edits
  */
@@ -17,12 +21,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { pinGateOutcome } from '../src/lib/commander/pinGateResponse.js';
 
 const LAYOUT_PATH = fileURLToPath(new URL('../src/components/commander/shared/CommanderLayout.jsx', import.meta.url));
 const PANEL_PATH = fileURLToPath(new URL('../src/components/commander/members/MemberDetailPanel.jsx', import.meta.url));
+const AUTH_PATH = fileURLToPath(new URL('../src/lib/commander/auth.js', import.meta.url));
 
 const layoutSrc = fs.readFileSync(LAYOUT_PATH, 'utf8');
 const panelSrc = fs.readFileSync(PANEL_PATH, 'utf8');
+const authSrc = fs.readFileSync(AUTH_PATH, 'utf8');
 
 const notTitleCase = (text) => String(text || '')
   .replace(/\$\{[^}]*\}/g, ' ')
@@ -62,8 +69,14 @@ function loadMemberPanelHelpers() {
       CASHIER_VIEW_ROLES,
       MANAGER_ROLES,
       RESTRICTED_MEMBER_STATUSES,
+      PIN_LENGTH,
+      PIN_DIGITS_REGEX,
+      PIN_REQUIRED_MESSAGE,
+      ID_VIEW_PIN_REQUIRED_MESSAGE,
       PIN_SERVER_ERROR_MESSAGE,
       PIN_RATE_LIMIT_FALLBACK,
+      sanitizePinDigits,
+      isValidFourDigitPin,
       requiresManagerPinForEdit,
       classifyMemberPinResponse,
     };
@@ -122,15 +135,50 @@ function extractBraceBlock(src, anchor) {
   assert.fail(`unterminated block for anchor: ${anchor}`);
 }
 
-test('CommanderLayout attaches x-staff-session on verify-pin and uses isolated staff budget', () => {
+test('CommanderLayout attaches x-staff-session on verify-pin, enforces strict 4-digit PIN, and rejects non-4-digit input', async () => {
+  assert.doesNotMatch(layoutSrc, /maxLength=\{6\}/, 'CommanderLayout must never allow 6-digit PINs');
+  assert.match(layoutSrc, /const PIN_DIGITS_REGEX = \/\^\\d\{4\}\$\/;/);
+  assert.match(layoutSrc, /maxLength=\{4\}/);
+  assert.match(layoutSrc, /e\.target\.value\.replace\(\/\\D\/g, ''\)\.slice\(0, 4\)/);
+  assert.match(layoutSrc, /disabled=\{pinLoading \|\| pinInput\.length !== 4\}/);
+
   const pinSubmitBlock = extractBraceBlock(layoutSrc, 'const handlePinSubmit = async () =>');
+  assert.match(pinSubmitBlock, /!PIN_DIGITS_REGEX\.test\(pinInput\) \|\| pinInput\.length !== 4/);
+  assert.match(pinSubmitBlock, /setPinError\('Enter 4-Digit PIN'\)/);
   assert.match(pinSubmitBlock, /localStorage\.getItem\('commander_staff'\)/);
   assert.match(pinSubmitBlock, /pinHeaders\['x-staff-session'\] = rawStaff/);
   assert.match(pinSubmitBlock, /fetch\('\/api\/commander\/staff\/verify-pin',\s*\{\s*method:\s*'POST',\s*headers:\s*pinHeaders,/);
   assert.match(pinSubmitBlock, /purpose:\s*'override'/);
+
+  // Behavioral validation: reject empty, 3-digit, 5-digit, 6-digit, and non-numeric PINs before calling fetch
+  for (const badPin of ['', '1', '123', '12345', '123456', '12ab']) {
+    let errMsg = '';
+    let fetchCalled = false;
+    const runSubmit = new Function(
+      'PIN_DIGITS_REGEX', 'pinLockout', 'pinInput', 'staff', 'setPinError', 'fetch',
+      `return (async () => { ${pinSubmitBlock}; await handlePinSubmit(); })();`,
+    );
+    await runSubmit(
+      /^\d{4}$/,
+      false,
+      badPin,
+      { venue_id: 'v1', role: 'floor' },
+      (msg) => { errMsg = msg; },
+      async () => { fetchCalled = true; },
+    );
+    assert.equal(errMsg, 'Enter 4-Digit PIN', `expected rejection for PIN "${badPin}"`);
+    assert.equal(fetchCalled, false, `must not call verify-pin for invalid PIN "${badPin}"`);
+  }
+
+  // pinGateResponse 400 fallback & auth.js verifyPin also enforce strict 4-digit PIN rules
+  const badReqOutcome = pinGateOutcome(400, {});
+  assert.equal(badReqOutcome.outcome, 'error');
+  assert.equal(badReqOutcome.message, 'Enter A 4-Digit PIN To Continue');
+  assert.deepEqual(notTitleCase(badReqOutcome.message), []);
+  assert.match(authSrc, /if \(!\/\^\\d\{4\}\$\/\.test\(normalizedPin\)\) return null;/);
 });
 
-test('CommanderLayout sweeps cmd_verified_pin_ and commander.card_adj. in both override expiry and endOverride', () => {
+test('CommanderLayout sweeps cmd_verified_pin_ and commander.card_adj. and broadcasts override_ended in both override expiry and endOverride', () => {
   const sweepBlock = extractBraceBlock(layoutSrc, 'const clearOverridePinCaches = () =>');
   assert.match(sweepBlock, /k\.startsWith\('cmd_verified_pin_'\)/);
   assert.match(sweepBlock, /k\.startsWith\('commander\.card_adj\.'\)/);
@@ -141,10 +189,12 @@ test('CommanderLayout sweeps cmd_verified_pin_ and commander.card_adj. in both o
   const expiryEffectSlice = layoutSrc.slice(expiryEffectStart, layoutSrc.indexOf('const endOverride = () =>', expiryEffectStart));
   assert.match(expiryEffectSlice, /clearStaffOverride\(\)/);
   assert.match(expiryEffectSlice, /clearOverridePinCaches\(\)/);
+  assert.match(expiryEffectSlice, /broadcastAuthSync\('override_ended'\)/);
 
   const endOverrideBlock = extractBraceBlock(layoutSrc, 'const endOverride = () =>');
   assert.match(endOverrideBlock, /clearStaffOverride\(\)/);
   assert.match(endOverrideBlock, /clearOverridePinCaches\(\)/);
+  assert.match(endOverrideBlock, /broadcastAuthSync\('override_ended'\)/);
   assert.match(endOverrideBlock, /window\.location\.reload\(\)/);
 
   // Execute the extracted clearOverridePinCaches function against mock sessionStorage
@@ -158,6 +208,154 @@ test('CommanderLayout sweeps cmd_verified_pin_ and commander.card_adj. in both o
   assert.equal(mockSessionStorage.getItem('cmd_verified_pin_venue_1'), null);
   assert.equal(mockSessionStorage.getItem('commander.card_adj.member_42'), null);
   assert.equal(mockSessionStorage.getItem('unrelated_ui_pref'), 'keep');
+});
+
+test('CommanderLayout cross-tab auth sync broadcasts & handles logout and override_ended via BroadcastChannel + storage fallback with clean teardown', () => {
+  assert.match(layoutSrc, /const AUTH_SYNC_CHANNEL = 'commander_auth_sync';/);
+  assert.match(layoutSrc, /const AUTH_SYNC_STORAGE_KEY = 'commander_auth_sync_event';/);
+
+  const broadcastBlock = extractBraceBlock(layoutSrc, 'const broadcastAuthSync = (type) =>');
+  const syncEffectAnchor = '// Cross-tab logout & override-end synchronization';
+  const syncEffectStart = layoutSrc.indexOf(syncEffectAnchor);
+  assert.ok(syncEffectStart > -1, 'cross-tab auth sync effect must exist');
+  const syncEffectBlock = extractBraceBlock(layoutSrc.slice(syncEffectStart), 'useEffect(() =>');
+  assert.doesNotMatch(syncEffectBlock, /[\u2014\u2013]/, 'auth sync effect must have zero em/en dashes');
+  assert.doesNotMatch(syncEffectBlock, /\p{Extended_Pictographic}/u, 'auth sync effect must have zero emoji');
+
+  // 1. Test broadcastAuthSync via active BroadcastChannel + localStorage signal key
+  const posted = [];
+  const localStore = createStorageMock();
+  const mockChannel = { postMessage: (msg) => posted.push(msg), close: () => {} };
+  const runBroadcast = new Function(
+    'AUTH_SYNC_CHANNEL', 'AUTH_SYNC_STORAGE_KEY', 'authSyncChannelRef', 'BroadcastChannel', 'localStorage',
+    `${broadcastBlock}; broadcastAuthSync('logout'); broadcastAuthSync('override_ended'); broadcastAuthSync('ignored');`,
+  );
+  runBroadcast('commander_auth_sync', 'commander_auth_sync_event', { current: mockChannel }, undefined, localStore);
+  assert.equal(posted.length, 2);
+  assert.equal(posted[0].type, 'logout');
+  assert.equal(typeof posted[0].ts, 'number');
+  assert.equal(posted[1].type, 'override_ended');
+  const storedPayload = JSON.parse(localStore.getItem('commander_auth_sync_event'));
+  assert.equal(storedPayload.type, 'override_ended');
+  assert.equal(typeof storedPayload.ts, 'number');
+
+  // 2. Test private-mode resilience when both BroadcastChannel and localStorage throw
+  const throwingStorage = { setItem: () => { throw new Error('QuotaExceededError'); } };
+  class ThrowingBroadcastChannel {
+    constructor() { throw new Error('SecurityError'); }
+  }
+  assert.doesNotThrow(() => {
+    runBroadcast('commander_auth_sync', 'commander_auth_sync_event', { current: null }, ThrowingBroadcastChannel, throwingStorage);
+  });
+
+  // 3. Test cross-tab receiver effect (BroadcastChannel + storage fallback + deduplication + teardown)
+  const mountSyncEffect = (opts = {}) => {
+    let cleanupFn = null;
+    const channels = [];
+    const storageListeners = new Set();
+    let overrideClears = 0;
+    let overrideVal = { session: { role: 'manager' } };
+    let staffVal = { id: 's1', role: 'floor' };
+    let reloadCount = 0;
+    const sessionStore = createStorageMock({
+      cmd_verified_pin_v1: '{"ok":true}',
+      'commander.card_adj.m1': '{"ok":true}',
+      'pin_unlock_/commander/settings': 'true',
+      unrelated_pref: 'keep',
+    });
+    const mockWindow = {
+      location: {
+        href: '/commander/settings',
+        reload: () => { reloadCount += 1; },
+      },
+      addEventListener: (evt, fn) => { if (evt === 'storage') storageListeners.add(fn); },
+      removeEventListener: (evt, fn) => { if (evt === 'storage') storageListeners.delete(fn); },
+    };
+    class MockBroadcastChannel {
+      constructor(name) {
+        if (opts.throwOnBc) throw new Error('BroadcastChannel disabled');
+        this.name = name;
+        this.onmessage = null;
+        this.closed = false;
+        channels.push(this);
+      }
+      postMessage() {}
+      close() { this.closed = true; }
+    }
+    const sweepBlock = extractBraceBlock(layoutSrc, 'const clearOverridePinCaches = () =>');
+    const authSyncChannelRef = { current: null };
+    const handledAuthSyncRef = { current: new Set() };
+    const signingOutRef = { current: false };
+    const overrideReloadingRef = { current: false };
+    const effectBody = syncEffectBlock.replace(/^useEffect\(/, '');
+    const runner = new Function(
+      'AUTH_SYNC_CHANNEL', 'AUTH_SYNC_STORAGE_KEY', 'authSyncChannelRef', 'handledAuthSyncRef',
+      'signingOutRef', 'overrideReloadingRef', 'clearStaffOverride', 'sessionStorage',
+      'setOverride', 'setStaff', 'window', 'BroadcastChannel',
+      `${sweepBlock}; const runEffect = ${effectBody}; return runEffect();`,
+    );
+    cleanupFn = runner(
+      'commander_auth_sync', 'commander_auth_sync_event', authSyncChannelRef, handledAuthSyncRef,
+      signingOutRef, overrideReloadingRef, () => { overrideClears += 1; }, sessionStore,
+      (v) => { overrideVal = v; }, (v) => { staffVal = v; }, mockWindow, MockBroadcastChannel,
+    );
+    return {
+      cleanup: cleanupFn,
+      channels,
+      storageListeners,
+      sessionStore,
+      mockWindow,
+      authSyncChannelRef,
+      getState: () => ({ overrideClears, overrideVal, staffVal, reloadCount }),
+    };
+  };
+
+  // 3a. Receiving logout via BroadcastChannel clears caches & redirects; duplicate storage event is ignored
+  const tabLogout = mountSyncEffect();
+  assert.equal(tabLogout.channels.length, 1);
+  assert.equal(tabLogout.channels[0].name, 'commander_auth_sync');
+  assert.equal(tabLogout.storageListeners.size, 1);
+  const logoutTs = 1797180000001;
+  tabLogout.channels[0].onmessage({ data: { type: 'logout', ts: logoutTs } });
+  // Duplicate delivery via storage fallback for same event must be deduplicated
+  for (const fn of tabLogout.storageListeners) {
+    fn({ key: 'commander_auth_sync_event', newValue: JSON.stringify({ type: 'logout', ts: logoutTs }) });
+  }
+  assert.equal(tabLogout.getState().overrideClears, 1);
+  assert.equal(tabLogout.getState().overrideVal, null);
+  assert.equal(tabLogout.getState().staffVal, null);
+  assert.equal(tabLogout.sessionStore.getItem('cmd_verified_pin_v1'), null);
+  assert.equal(tabLogout.sessionStore.getItem('commander.card_adj.m1'), null);
+  assert.equal(tabLogout.sessionStore.getItem('pin_unlock_/commander/settings'), null);
+  assert.equal(tabLogout.sessionStore.getItem('commander_explicit_logout'), '1');
+  assert.equal(tabLogout.sessionStore.getItem('unrelated_pref'), 'keep');
+  assert.equal(tabLogout.mockWindow.location.href, '/commander/login');
+  tabLogout.cleanup();
+  assert.equal(tabLogout.storageListeners.size, 0);
+  assert.equal(tabLogout.channels[0].closed, true);
+  assert.equal(tabLogout.channels[0].onmessage, null);
+  assert.equal(tabLogout.authSyncChannelRef.current, null);
+
+  // 3b. Receiving override_ended via storage fallback (when BroadcastChannel is unavailable) clears caches & reloads once
+  const tabOverride = mountSyncEffect({ throwOnBc: true });
+  assert.equal(tabOverride.channels.length, 0);
+  assert.equal(tabOverride.storageListeners.size, 1);
+  const ovTs = 1797180000002;
+  for (const fn of tabOverride.storageListeners) {
+    fn({ key: 'unrelated_key', newValue: JSON.stringify({ type: 'override_ended', ts: ovTs }) });
+    fn({ key: 'commander_auth_sync_event', newValue: '{malformed-json' });
+    fn({ key: 'commander_auth_sync_event', newValue: JSON.stringify({ type: 'override_ended', ts: ovTs }) });
+    fn({ key: 'commander_auth_sync_event', newValue: JSON.stringify({ type: 'override_ended', ts: ovTs }) });
+  }
+  assert.equal(tabOverride.getState().overrideClears, 1);
+  assert.equal(tabOverride.getState().overrideVal, null);
+  assert.equal(tabOverride.getState().reloadCount, 1);
+  assert.equal(tabOverride.sessionStore.getItem('cmd_verified_pin_v1'), null);
+  assert.equal(tabOverride.sessionStore.getItem('commander.card_adj.m1'), null);
+  assert.equal(tabOverride.sessionStore.getItem('pin_unlock_/commander/settings'), null);
+  assert.equal(tabOverride.sessionStore.getItem('unrelated_pref'), 'keep');
+  tabOverride.cleanup();
+  assert.equal(tabOverride.storageListeners.size, 0);
 });
 
 test('CommanderLayout handleLogout enforces server pin-logout, signOut error read, full token/session sweep, explicit logout flag, and cache purge', async () => {
@@ -196,6 +394,7 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
   assert.ok(logoutBlock.includes("'commander_staff_override'"), 'handleLogout must clear commander_staff_override');
   assert.ok(logoutBlock.includes("'commander_accounts_v2_cache'"), 'handleLogout must clear commander_accounts_v2_cache');
   assert.match(logoutBlock, /sessionStorage\.setItem\('commander_explicit_logout',\s*'1'\)/);
+  assert.match(logoutBlock, /broadcastAuthSync\('logout'\)/);
   assert.match(logoutBlock, /deleteDatabase\('commander_offline_v1'\)/);
   assert.match(logoutBlock, /COMMANDER_PURGE_CACHES/);
 
@@ -261,12 +460,19 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
     return { ok: true };
   };
   const mockConsole = { warn: (...args) => warnings.push(args) };
+  const broadcastBlock = extractBraceBlock(layoutSrc, 'const broadcastAuthSync = (type) =>');
+  const bcMessages = [];
+  const authSyncChannelRef = { current: { postMessage: (msg) => bcMessages.push(msg), close: () => {} } };
 
   const runner = new Function(
+    'AUTH_SYNC_CHANNEL', 'AUTH_SYNC_STORAGE_KEY', 'authSyncChannelRef', 'BroadcastChannel',
     'signingOutRef', 'fetch', 'supabase', 'localStorage', 'sessionStorage', 'window', 'navigator', 'console',
-    `return (async () => { ${logoutBlock}; await handleLogout(); await handleLogout(); })();`,
+    `return (async () => { ${broadcastBlock}; ${logoutBlock}; await handleLogout(); await handleLogout(); })();`,
   );
-  await runner(signingOutRef, mockFetch, mockSupabase, localStore, sessionStore, mockWindow, mockNavigator, mockConsole);
+  await runner(
+    'commander_auth_sync', 'commander_auth_sync_event', authSyncChannelRef, undefined,
+    signingOutRef, mockFetch, mockSupabase, localStore, sessionStore, mockWindow, mockNavigator, mockConsole,
+  );
 
   // Re-entrancy guard prevented duplicate pin-logout call
   assert.equal(fetchCalls.length, 1);
@@ -307,6 +513,14 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
   assert.equal(sessionStore.getItem('commander_explicit_logout'), '1');
   assert.equal(sessionStore.getItem('unrelated_session_key'), 'keep');
 
+  // Cross-tab logout broadcast fired on both BroadcastChannel and localStorage fallback
+  assert.equal(bcMessages.length, 1);
+  assert.equal(bcMessages[0].type, 'logout');
+  assert.equal(typeof bcMessages[0].ts, 'number');
+  const syncEvent = JSON.parse(localStore.getItem('commander_auth_sync_event'));
+  assert.equal(syncEvent.type, 'logout');
+  assert.equal(typeof syncEvent.ts, 'number');
+
   // IndexedDB, Cache Storage, Service Worker, and redirect all ran
   assert.deepEqual(deletedDbs, ['commander_offline_v1']);
   assert.deepEqual(deletedCaches, ['commander-v1', 'static-v2']);
@@ -314,17 +528,37 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
   assert.equal(mockWindow.location.href, '/commander/login');
 });
 
-test('MemberDetailPanel sends purpose: override on verify-pin, distinguishes 5xx/429, preserves digits on 5xx, and renders accurate House Title Case PIN headings', () => {
+test('MemberDetailPanel enforces strict 4-digit PIN, touch 0-9 keypad + 4 dots, hardware keyboard sync, purpose: override, 5xx/429 preservation, and House Title Case copy', () => {
   assert.doesNotMatch(panelSrc, /[\u2014\u2013]/, 'MemberDetailPanel must have zero em/en dashes');
   assert.doesNotMatch(panelSrc, /\p{Extended_Pictographic}/u, 'MemberDetailPanel must have zero emoji');
   assert.doesNotMatch(panelSrc, /window\.open\s*\(/, 'MemberDetailPanel must not call window.open(');
+  assert.doesNotMatch(panelSrc, /maxLength=\{6\}/, 'MemberDetailPanel must never allow 6-digit PINs');
 
   const verifyBlock = extractBraceBlock(panelSrc, 'const verifyPinAndSave = async () =>');
+  assert.match(verifyBlock, /!isValidFourDigitPin\(pinValue\) \|\| pinValue\.length !== 4/);
+  assert.match(verifyBlock, /setPinError\('Enter Your 4-Digit Staff PIN'\)/);
   assert.match(verifyBlock, /\/api\/commander\/staff\/verify-pin/);
   assert.match(verifyBlock, /purpose:\s*'override'/);
   assert.match(verifyBlock, /classifyMemberPinResponse\(pinRes\.status,\s*pinJson\)/);
   assert.match(verifyBlock, /if \(!pinCheck\.preservePin\) setPinValue\(''\)/);
   assert.match(verifyBlock, /const allowedRoles = managerPinRequired \? MANAGER_ROLES : CASHIER_VIEW_ROLES/);
+  assert.match(verifyBlock, /override_staff_session:\s*pinData\.staff\?\.sig \? pinData\.staff : undefined/);
+  assert.match(verifyBlock, /putHeaders\['x-staff-override'\] = JSON\.stringify\(pinData\.staff\)/);
+
+  // Touch-friendly 0-9 keypad + 4 PIN dots + hardware keyboard listener + synced input
+  assert.match(panelSrc, /data-testid="member-detail-pin-dots"/);
+  assert.match(panelSrc, /data-testid=\{`member-detail-pin-dot-\$\{idx\}`\}/);
+  assert.match(panelSrc, /data-testid="member-detail-pin-input"/);
+  assert.match(panelSrc, /data-testid="member-detail-pin-keypad"/);
+  assert.match(panelSrc, /\[1, 2, 3, 4, 5, 6, 7, 8, 9\]\.map/);
+  assert.match(panelSrc, /data-testid="member-detail-pin-key-0"/);
+  assert.match(panelSrc, /data-testid="member-detail-pin-clear"/);
+  assert.match(panelSrc, /data-testid="member-detail-pin-backspace"/);
+  assert.match(panelSrc, /data-testid="member-detail-pin-confirm"/);
+  assert.match(panelSrc, /disabled=\{pinLoading \|\| pinValue\.length !== 4\}/);
+  assert.match(panelSrc, /window\.addEventListener\('keydown', onPinModalKeyDown\)/);
+  assert.match(panelSrc, /window\.removeEventListener\('keydown', onPinModalKeyDown\)/);
+  assert.match(panelSrc, /maxLength=\{4\}/);
 
   // Modal heading distinguishes Verify Staff PIN vs Manager PIN Required
   assert.match(panelSrc, /managerPinRequired \? 'Manager PIN Required' : 'Verify Staff PIN'/);
@@ -333,6 +567,12 @@ test('MemberDetailPanel sends purpose: override on verify-pin, distinguishes 5xx
   const newUiStrings = [
     'Verify Staff PIN',
     'Manager PIN Required',
+    'Enter Your 4-Digit Staff PIN',
+    'Enter 4-Digit Owner / Supervisor PIN',
+    '4-Digit PIN',
+    'Clear',
+    'Delete Digit',
+    'Confirm',
     'Server Error Checking PIN. Try Again.',
     'Too Many Attempts. Try Again Shortly.',
     'Manager Or Owner PIN Required For Restricted Changes',
@@ -344,6 +584,116 @@ test('MemberDetailPanel sends purpose: override on verify-pin, distinguishes 5xx
     assert.ok(panelSrc.includes(label), `expected UI string in MemberDetailPanel.jsx: ${label}`);
     assert.deepEqual(notTitleCase(label), [], `expected House Title Case for: ${label}`);
   }
+});
+
+test('MemberDetailPanel sanitizePinDigits & isValidFourDigitPin strictly enforce 4 numeric digits', () => {
+  const {
+    PIN_LENGTH,
+    PIN_REQUIRED_MESSAGE,
+    ID_VIEW_PIN_REQUIRED_MESSAGE,
+    sanitizePinDigits,
+    isValidFourDigitPin,
+  } = loadMemberPanelHelpers();
+
+  assert.equal(PIN_LENGTH, 4);
+  assert.equal(PIN_REQUIRED_MESSAGE, 'Enter Your 4-Digit Staff PIN');
+  assert.equal(ID_VIEW_PIN_REQUIRED_MESSAGE, 'Enter 4-Digit Owner / Supervisor PIN');
+
+  assert.equal(sanitizePinDigits(''), '');
+  assert.equal(sanitizePinDigits('12ab34'), '1234');
+  assert.equal(sanitizePinDigits('123456'), '1234');
+  assert.equal(sanitizePinDigits('9-8-7-6-5'), '9876');
+  assert.equal(sanitizePinDigits(null), '');
+
+  assert.equal(isValidFourDigitPin('0000'), true);
+  assert.equal(isValidFourDigitPin('4829'), true);
+  for (const bad of ['', '1', '12', '123', '12345', '123456', '123a', ' 1234', null, undefined, 1234]) {
+    assert.equal(isValidFourDigitPin(bad), false, `expected invalid PIN for ${JSON.stringify(bad)}`);
+  }
+});
+
+test('MemberDetailPanel verifyPinAndSave rejects non-4-digit PINs with exact House Title Case error and preserves 4 digits on 5xx and 429', async () => {
+  const {
+    isValidFourDigitPin,
+    classifyMemberPinResponse,
+    MANAGER_ROLES,
+    CASHIER_VIEW_ROLES,
+  } = loadMemberPanelHelpers();
+  const verifyBlock = extractBraceBlock(panelSrc, 'const verifyPinAndSave = async () =>');
+
+  const execVerify = async ({ pinValue, fetchImpl, managerPinRequired = false }) => {
+    let currentPin = pinValue;
+    let errMsg = '';
+    let loading = false;
+    let saving = false;
+    let fetchCalls = 0;
+    const runner = new Function(
+      'pinLoading', 'isValidFourDigitPin', 'pinValue', 'setPinError', 'setPinLoading', 'setSaving',
+      'activeMember', 'getVenueId', 'commanderFetch', 'classifyMemberPinResponse', 'setPinValue',
+      'managerPinRequired', 'MANAGER_ROLES', 'CASHIER_VIEW_ROLES', 'sanitizeDateField', 'sanitizeOptionalText',
+      'editForm', 'detailLoaded', 'extractError', 'apiData', 'setFullMember', 'onUpdate', 'setEditing', 'setShowPinModal',
+      `return (async () => { ${verifyBlock}; await verifyPinAndSave(); })();`,
+    );
+    await runner(
+      false,
+      isValidFourDigitPin,
+      pinValue,
+      (m) => { errMsg = m; },
+      (v) => { loading = v; },
+      (v) => { saving = v; },
+      { id: 'm-1', venue_id: 'v-1' },
+      () => 'v-1',
+      async (...args) => { fetchCalls += 1; return fetchImpl(...args); },
+      classifyMemberPinResponse,
+      (v) => { currentPin = v; },
+      managerPinRequired,
+      MANAGER_ROLES,
+      CASHIER_VIEW_ROLES,
+      (v) => v || null,
+      (v) => v || null,
+      {},
+      true,
+      (_j, f) => f,
+      (j) => j?.data || {},
+      () => {},
+      null,
+      () => {},
+      () => {},
+    );
+    return { currentPin, errMsg, loading, saving, fetchCalls };
+  };
+
+  // Rejects non-4-digit PINs before any network call
+  for (const bad of ['', '12', '123', '12345', '123456', '12ab']) {
+    const out = await execVerify({ pinValue: bad, fetchImpl: async () => { throw new Error('must not fetch'); } });
+    assert.equal(out.errMsg, 'Enter Your 4-Digit Staff PIN');
+    assert.equal(out.fetchCalls, 0);
+  }
+
+  // Preserves entered 4 digits on HTTP 503 and HTTP 429
+  for (const [status, body, expectedMsg] of [
+    [503, { success: false }, 'Server Error Checking PIN. Try Again.'],
+    [429, { success: false, error: 'Too Many PIN Attempts' }, 'Too Many PIN Attempts'],
+  ]) {
+    const out = await execVerify({
+      pinValue: '4829',
+      fetchImpl: async () => ({ status, json: async () => body }),
+    });
+    assert.equal(out.fetchCalls, 1);
+    assert.equal(out.currentPin, '4829', `expected 4 digits preserved on HTTP ${status}`);
+    assert.equal(out.errMsg, expectedMsg);
+    assert.equal(out.loading, false);
+    assert.equal(out.saving, false);
+  }
+
+  // Clears entered 4 digits on invalid PIN (401)
+  const invalidOut = await execVerify({
+    pinValue: '4829',
+    fetchImpl: async () => ({ status: 401, json: async () => ({ success: false, error: 'Invalid PIN' }) }),
+  });
+  assert.equal(invalidOut.fetchCalls, 1);
+  assert.equal(invalidOut.currentPin, '');
+  assert.equal(invalidOut.errMsg, 'Invalid PIN');
 });
 
 test('MemberDetailPanel classifyMemberPinResponse and requiresManagerPinForEdit enforce 5xx digit preservation, 429 surfacing, and MANAGER_ROLES gating', () => {
