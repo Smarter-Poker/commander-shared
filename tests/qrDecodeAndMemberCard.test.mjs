@@ -60,5 +60,7 @@ test('ScanMemberModal uses cross-browser qrDecode, auto-focuses input, attaches 
     assert.match(src, /commander-hardware-scan/);
     assert.match(src, /manualInputRef/);
     assert.match(src, /Flip Camera/);
+    assert.match(src, /e\.currentTarget\?\.value/);
+    assert.match(src, /defaultPrevented/);
     assert.doesNotMatch(src, /isRecognizedCard\s*=\s*\/\^CMD-\//, 'must not silently drop STAFF- or club member number QR codes');
 });

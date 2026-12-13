@@ -369,3 +369,34 @@ test('E-Seek NR0/NR1/ND no-read codes and TXPING ACK handshake work end-to-end',
     assert.equal(written[0], '\x01<TXPING:>\x04');
     await scanner.dispose();
 });
+
+test('reconnectAuthorized stays silent when a previously authorized port is busy/disconnected and skips reopening an active port', async () => {
+    const busyPort = {
+        getInfo: () => ({ usbVendorId: 0x0403, usbProductId: 0x6001 }),
+        readable: null,
+        open: async () => {
+            const err = new Error('Failed to open serial port.');
+            err.name = 'NetworkError';
+            throw err;
+        },
+        close: async () => {},
+    };
+    const errors = [];
+    const serial = makeFakeSerial([busyPort], busyPort);
+    const scanner = createSerialScanner({
+        serial,
+        onError: (msg) => errors.push(msg),
+    });
+
+    // Silent background auto-reconnect must NOT surface a red error toast
+    const autoRes = await scanner.reconnectAuthorized();
+    assert.equal(autoRes.ok, false);
+    assert.deepEqual(errors, []);
+
+    // Explicit user connect() STILL reports the actionable error message
+    const manualRes = await scanner.connect();
+    assert.equal(manualRes.ok, false);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /Scanner Port Is Busy Or Disconnected/);
+    await scanner.dispose();
+});
