@@ -20,6 +20,7 @@ import {
   classifyThemeRoute,
   resolveEffectiveTheme,
   applyThemeToDocument,
+  readThemeCookie,
   readStoredThemeMode,
   hasExplicitThemeOverride,
   writeStoredThemeMode,
