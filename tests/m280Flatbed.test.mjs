@@ -610,7 +610,7 @@ test('createM280FlatbedScanner.connect handles user picker cancellation and USB 
     assert.equal(errors.length, 1, 'non-cancelled USB error must notify onError');
 });
 
-test('decodeM280FlatbedFrame skips wasted green-channel pass on 0-field upside-down garbage and flips directly to 180 deg', async () => {
+test('decodeM280FlatbedFrame skips wasted green-channel pass on 0-field upside-down garbage, runs bottom-band MRZ pass, and flips cleanly to 180 deg', async () => {
     await withMockCanvasEnv(async ({ createdCanvases }) => {
         const rawFrame = {
             rgba: new Uint8ClampedArray(64 * 48 * 4).fill(210),
@@ -619,16 +619,22 @@ test('decodeM280FlatbedFrame skips wasted green-channel pass on 0-field upside-d
             info: { datumX: 0, datumY: 0, cropWidth: 64, cropHeight: 48, rgbFormat: 1, angleDeg: 0, dpi: 272 },
         };
 
-        let callCount = 0;
+        const seenCalls = [];
         const decoded = await decodeM280FlatbedFrame(rawFrame, {
-            readLicenceFace: async () => {
-                callCount += 1;
-                // Orientation 1 (upside-down): passRight returns 0 fields, passFull returns only default id_type
-                if (callCount === 1) {
+            readLicenceFace: async (canvas, opts) => {
+                seenCalls.push({ width: canvas.width, height: canvas.height, opts });
+                // Orientation 1 (upside-down): passRight (0 fields), passFull (only default id_type), passMrz (mrz: true -> no MRZ)
+                if (seenCalls.length === 1) {
                     return { ok: false, confidence: 0, reason: 'not-enough-identity', fields: {} };
                 }
-                if (callCount === 2) {
+                if (seenCalls.length === 2) {
                     return { ok: false, confidence: 0, reason: 'not-enough-identity', fields: { id_type: 'drivers_license' } };
+                }
+                if (seenCalls.length === 3) {
+                    assert.deepEqual(opts, { psm: '6', mrz: true }, '3rd upright call must be bottom-band MRZ pass, never green header pass');
+                    assert.equal(canvas.width, 64 * 2);
+                    assert.equal(canvas.height, Math.round(48 * 0.44) * 2);
+                    return { ok: false, confidence: 0, reason: 'not-enough-identity', fields: {} };
                 }
                 // Orientation 2 (180 deg): passRight + passFull read the real card with id_number
                 return {
@@ -650,7 +656,12 @@ test('decodeM280FlatbedFrame skips wasted green-channel pass on 0-field upside-d
         assert.equal(decoded.ok, true);
         assert.equal(decoded.orientation, 'rotated180');
         assert.equal(decoded.fields.id_number, 'B212-1234-5678');
-        assert.equal(callCount, 4, 'must run 2 passes upright (no wasted green pass) + 2 passes rotated180');
+        assert.equal(seenCalls.length, 5, 'must run 2 luma + 1 MRZ upright (no green header pass) + 2 passes rotated180');
+        assert.equal(
+            seenCalls.some((c) => c.width === Math.round(64 * 0.76) * 2 && c.height === Math.round(48 * 0.48) * 2),
+            false,
+            'must skip wasted green-channel header pass on 0-field upside-down garbage',
+        );
         for (const c of createdCanvases) {
             assert.equal(c.width, 0);
             assert.equal(c.height, 0);
@@ -761,4 +772,112 @@ test('renderM280FrameToCanvases zeroes intermediate rgba buffer after putImageDa
         assert.equal(rendered.croppedCanvas.width, 0);
         assert.equal(rendered.rotated180Canvas.width, 0);
     });
+});
+
+test('buildEnhancedFlatbedCanvas zero-fills intermediate buffers and collapses temp canvases even when drawImage throws', async () => {
+    const prevDocument = globalThis.document;
+    const prevImageData = globalThis.ImageData;
+    const createdCanvases = [];
+    const srcImgPixels = new Uint8ClampedArray(20 * 20 * 4).fill(190);
+    let capturedGrayRgba = null;
+
+    class MockImageData {
+        constructor(data, width, height) {
+            this.data = data;
+            this.width = width;
+            this.height = height;
+        }
+    }
+
+    globalThis.ImageData = MockImageData;
+    globalThis.document = {
+        createElement: () => {
+            const c = {
+                width: 0,
+                height: 0,
+                getContext: () => ({
+                    imageSmoothingEnabled: true,
+                    imageSmoothingQuality: 'high',
+                    putImageData: (imgData) => { capturedGrayRgba = imgData.data; },
+                    drawImage: () => { throw new Error('gpu-draw-boom'); },
+                }),
+            };
+            createdCanvases.push(c);
+            return c;
+        },
+    };
+
+    try {
+        const srcCanvas = {
+            width: 20,
+            height: 20,
+            getContext: () => ({
+                getImageData: () => new MockImageData(srcImgPixels, 20, 20),
+            }),
+        };
+        assert.throws(() => buildEnhancedFlatbedCanvas(srcCanvas, { scale: 2 }), /gpu-draw-boom/);
+        assert.equal(srcImgPixels.every((b) => b === 0), true, 'srcImg.data must be zeroed in finally');
+        assert.ok(capturedGrayRgba && capturedGrayRgba.every((b) => b === 0), 'grayRgba must be zeroed in finally');
+        assert.equal(createdCanvases.length, 2);
+        for (const c of createdCanvases) {
+            assert.equal(c.width, 0, 'temp canvas width must be collapsed to 0 on error');
+            assert.equal(c.height, 0, 'temp canvas height must be collapsed to 0 on error');
+        }
+    } finally {
+        if (prevDocument === undefined) delete globalThis.document;
+        else globalThis.document = prevDocument;
+        if (prevImageData === undefined) delete globalThis.ImageData;
+        else globalThis.ImageData = prevImageData;
+    }
+});
+
+test('createM280FlatbedScanner startPolling enforces pollInFlight re-entrancy guard against slow USB transfers', async () => {
+    let inFlight = 0;
+    let maxConcurrent = 0;
+    let statePolls = 0;
+    let initDone = false;
+
+    const mockDevice = {
+        vendorId: M280_USB_VENDOR_ID,
+        productId: 0x0282,
+        opened: false,
+        configuration: { configurationValue: 1 },
+        open: async () => { mockDevice.opened = true; },
+        close: async () => { mockDevice.opened = false; },
+        claimInterface: async () => {},
+        releaseInterface: async () => {},
+        controlTransferIn: async (setup) => {
+            if (setup.request === M280_COMMANDS.GET_STATE) {
+                if (initDone) {
+                    statePolls += 1;
+                    inFlight += 1;
+                    if (inFlight > maxConcurrent) maxConcurrent = inFlight;
+                    await new Promise((r) => setTimeout(r, 45));
+                    inFlight -= 1;
+                }
+                return { status: 'ok', data: new DataView(new Uint8Array([0x11, 0x00]).buffer) };
+            }
+            const buf = Uint8Array.from(Buffer.from('00310069037c0234018e0000017c011000000000', 'hex'));
+            return { status: 'ok', data: new DataView(buf.buffer) };
+        },
+        controlTransferOut: async () => ({ status: 'ok' }),
+    };
+
+    const scanner = createM280FlatbedScanner({
+        usb: {
+            requestDevice: async () => mockDevice,
+            getDevices: async () => [mockDevice],
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        },
+        pollMs: 10,
+    });
+    const conn = await scanner.connect();
+    assert.equal(conn.ok, true);
+    initDone = true;
+    await new Promise((r) => setTimeout(r, 110));
+    await scanner.dispose();
+
+    assert.ok(statePolls >= 1, 'polling must execute GET_STATE');
+    assert.equal(maxConcurrent, 1, 'pollInFlight guard must prevent overlapping USB GET_STATE transfers');
 });

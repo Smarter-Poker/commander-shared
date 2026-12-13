@@ -92,6 +92,7 @@ test('classifies TV, kiosk, public player, and staff routes accurately', () => {
   assert.equal(classifyThemeRoute('/commander/check-in/123'), 'public');
   assert.equal(classifyThemeRoute('/commander/waitlist/status/42'), 'public');
   assert.equal(classifyThemeRoute('/commander/verify-receipt'), 'public');
+  assert.equal(classifyThemeRoute('/commander/prefill'), 'public');
   assert.equal(classifyThemeRoute('/commander/dashboard'), 'staff');
   assert.equal(classifyThemeRoute('/commander/members'), 'staff');
 });
@@ -125,6 +126,7 @@ test('builds syntactically valid zero-FOUC boot script using World Hub storage +
   assert.ok(script.includes(HIGH_CONTRAST_STORAGE_KEY));
   assert.ok(script.includes(NIGHT_DIM_STORAGE_KEY));
   assert.ok(script.includes('/commander/verify-receipt'));
+  assert.ok(script.includes('/commander/prefill'));
   assert.ok(script.includes(THEME_META_COLORS.light));
   assert.ok(script.includes(THEME_META_COLORS.dark));
 });
@@ -382,9 +384,11 @@ test('buildThemeBootScript matches resolveEffectiveTheme 100% across routes, coo
   assert.equal(hcBeatsDim.sdContrast, 'high');
   assert.equal(hcBeatsDim.sdNightDim, null);
 
-  // /commander/verify-receipt is natively classified as public (honors OS light preference)
+  // /commander/verify-receipt and /commander/prefill are natively classified as public (honors OS light preference)
   const verifyPublic = runBoot({ pathname: '/commander/verify-receipt', osPrefersLight: true });
   assert.equal(verifyPublic.sdTheme, 'light');
+  const prefillPublic = runBoot({ pathname: '/commander/prefill', osPrefersLight: true });
+  assert.equal(prefillPublic.sdTheme, 'light');
 
   // Night dim activates ONLY in dark mode without highContrast, never in light mode
   const dimDark = runBoot({ pathname: '/commander/dashboard', lsTheme: 'dark', nightDim: true });

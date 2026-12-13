@@ -93,3 +93,71 @@ test('suggestEmailCorrection returns null for valid, unrecognized, and invalid e
         assert.equal(suggestEmailCorrection(value), null, `expected null for "${value}"`);
     }
 });
+
+test('suggestEmailCorrection validates domain labels, prioritizes .net ISP stems, adds high-frequency typos, and preserves att.com and ccTLDs', () => {
+    // Malformed domain labels MUST be rejected
+    for (const malformed of [
+        'user@.foo.con',
+        'user@foo..bar.con',
+        'user@-foo.con',
+        'user@foo-.con',
+        'user@.gmail.con',
+        'user@att.com',
+        'founder@startup.co',
+        'member@company.co.uk',
+    ]) {
+        assert.equal(suggestEmailCorrection(malformed), null, `expected null for "${malformed}"`);
+    }
+
+    // Known .net ISP stems map mistyped TLDs to .net BEFORE generic .com fallback
+    const ispCases = [
+        ['sbcglobal.con', 'sbcglobal.net'],
+        ['sbcglobal.cpm', 'sbcglobal.net'],
+        ['comcast.cpm', 'comcast.net'],
+        ['comcast.comm', 'comcast.net'],
+        ['cox.vom', 'cox.net'],
+        ['verizon.cmo', 'verizon.net'],
+        ['earthlink.ocm', 'earthlink.net'],
+        ['charter.coom', 'charter.net'],
+        ['sbcglobal.nte', 'sbcglobal.net'],
+        ['comcast.met', 'comcast.net'],
+        ['verizon.nrt', 'verizon.net'],
+        ['att.con', 'att.net'],
+        ['att.nte', 'att.net'],
+    ];
+    for (const [bad, good] of ispCases) {
+        const res = suggestEmailCorrection(`player@${bad}`);
+        assert.deepEqual(res, {
+            suggestedEmail: `player@${good}`,
+            originalDomain: bad,
+            suggestedDomain: good,
+        }, `expected ${bad} -> ${good}`);
+    }
+
+    // High-frequency domain & TLD typos
+    const addedCases = [
+        ['yahoo.co', 'yahoo.com'],
+        ['yahoo.cm', 'yahoo.com'],
+        ['icloud.co', 'icloud.com'],
+        ['icloud.cm', 'icloud.com'],
+        ['hotmail.co', 'hotmail.com'],
+        ['hotmail.cm', 'hotmail.com'],
+        ['outlook.co', 'outlook.com'],
+        ['outlook.cm', 'outlook.com'],
+        ['gmail.comm', 'gmail.com'],
+        ['gmaill.com', 'gmail.com'],
+        ['gmai.com', 'gmail.com'],
+        ['pokerclub.comm', 'pokerclub.com'],
+        ['pokerclub.coom', 'pokerclub.com'],
+        ['pokerclub.nte', 'pokerclub.net'],
+        ['pokerclub.ogr', 'pokerclub.org'],
+    ];
+    for (const [bad, good] of addedCases) {
+        const res = suggestEmailCorrection(`player@${bad}`);
+        assert.deepEqual(res, {
+            suggestedEmail: `player@${good}`,
+            originalDomain: bad,
+            suggestedDomain: good,
+        }, `expected ${bad} -> ${good}`);
+    }
+});
