@@ -283,3 +283,152 @@ test('parseLicenceFace, looksLikeLicenceFace, and readLicenceFace prioritize MRZ
         resetFaceReaderForTests();
     }
 });
+
+test('parseMrz DOB century pivot compares full UTC (year, mm, dd) so yy === currentYY future dates resolve to previous century', () => {
+    const midYear = new Date('2026-06-15T12:00:00Z');
+
+    // Future month in same YY (261120 on 2026-06-15) -> 1926-11-20 (never future!)
+    const futureMonth = parseMrz(buildTd3({ dob: '261120', expiry: '310615' }), { now: midYear });
+    assert.equal(futureMonth.ok, true);
+    assert.equal(futureMonth.fields.date_of_birth, '1926-11-20');
+
+    // Future day in same month & YY (260616 on 2026-06-15) -> 1926-06-16
+    const futureDay = parseMrz(buildTd3({ dob: '260616', expiry: '310615' }), { now: midYear });
+    assert.equal(futureDay.ok, true);
+    assert.equal(futureDay.fields.date_of_birth, '1926-06-16');
+
+    // Exact same day (260615 on 2026-06-15) -> 2026-06-15
+    const sameDay = parseMrz(buildTd3({ dob: '260615', expiry: '310615' }), { now: midYear });
+    assert.equal(sameDay.ok, true);
+    assert.equal(sameDay.fields.date_of_birth, '2026-06-15');
+
+    // Earlier day in same YY (260614 on 2026-06-15) -> 2026-06-14
+    const pastDay = parseMrz(buildTd3({ dob: '260614', expiry: '310615' }), { now: midYear });
+    assert.equal(pastDay.ok, true);
+    assert.equal(pastDay.fields.date_of_birth, '2026-06-14');
+});
+
+test('parseMrz maps reverse numeric-to-alpha OCR confusables (0->O, 1->I, 2->Z, 5->S, 8->B) in name sections', () => {
+    const td3CorruptName = buildTd3({
+        surname: 'R0DRIGUE2',
+        given: 'CARL05',
+    });
+    const td3Res = parseMrz(td3CorruptName, { now: REF_NOW });
+    assert.equal(td3Res.ok, true);
+    assert.equal(td3Res.fields.last_name, 'Rodriguez');
+    assert.equal(td3Res.fields.first_name, 'Carlos');
+
+    const td1CorruptName = buildTd1({
+        surname: '8R0WN',
+        given: '15AAC<LUI5',
+    });
+    const td1Res = parseMrz(td1CorruptName, { now: REF_NOW });
+    assert.equal(td1Res.ok, true);
+    assert.equal(td1Res.fields.last_name, 'Brown');
+    assert.equal(td1Res.fields.first_name, 'Isaac');
+    assert.equal(td1Res.fields.middle_name, 'Luis');
+});
+
+test('parseMrz supports bidirectional digit-to-letter OCR confusable recovery in document numbers while rejecting ambiguity', () => {
+    // True doc numbers containing letters that OCR misreads as digits (0->O, 1->I, 2->Z, 5->S, 8->B).
+    // Each vector is constructed with non-confusable digits elsewhere so the 1-sub repair is strictly unique.
+    const cases = [
+        ['O94346793', '094346793'], // 0 -> O
+        ['I94346793', '194346793'], // 1 -> I
+        ['Z94346793', '294346793'], // 2 -> Z
+        ['S94346793', '594346793'], // 5 -> S
+        ['B94346793', '894346793'], // 8 -> B
+    ];
+    for (const [trueDoc, ocrDoc] of cases) {
+        const clean = buildTd3({ docNum: trueDoc });
+        const [l1, l2] = clean.split('\n');
+        const corrupted = `${l1}\n${ocrDoc}${l2.slice(9)}`;
+        const res = parseMrz(corrupted, { now: REF_NOW });
+        assert.equal(res.ok, true, `expected unique bidirectional recovery ${ocrDoc} -> ${trueDoc}`);
+        assert.equal(res.fields.id_number, trueDoc);
+    }
+
+    // Ambiguous bidirectional candidate: I52345678 read as 152345678 has TWO valid 1-sub repairs
+    // (1->I at pos 0 [w=7, delta=119≡9] AND 5->S at pos 1 [w=3, delta=69≡9]) -> MUST reject!
+    const ambigClean = buildTd3({ docNum: 'I52345678' });
+    const [ambigL1, ambigL2] = ambigClean.split('\n');
+    const ambigCorrupted = `${ambigL1}\n152345678${ambigL2.slice(9)}`;
+    assert.equal(parseMrz(ambigCorrupted, { now: REF_NOW }).ok, false);
+});
+
+test('parseMrz parses TD1 extended (>9 char) document numbers with ICAO optional data after < separator', () => {
+    // Extended 13-char doc number 'D23145890ABCD', check digit appended, followed by '<OPT99<<<<'
+    const extDoc = 'D23145890ABCD';
+    const extCheck = String(computeMrzCheckDigit(extDoc));
+    const opt1 = `${extDoc.slice(9)}${extCheck}<OPT99<<<<`; // 4 + 1 + 10 = 15 chars
+    assert.equal(opt1.length, 15);
+    const l1 = `I<UTO${extDoc.slice(0, 9)}<${opt1}`;
+    assert.equal(l1.length, 30);
+
+    const dob = '920704';
+    const dobCheck = String(computeMrzCheckDigit(dob));
+    const exp = '320704';
+    const expCheck = String(computeMrzCheckDigit(exp));
+    const opt2 = '<<<<<<<<<<<';
+    const compositeInput = `${l1.slice(5, 30)}${dob}${dobCheck}${exp}${expCheck}${opt2}`;
+    const compositeCheck = String(computeMrzCheckDigit(compositeInput));
+    const l2 = `${dob}${dobCheck}F${exp}${expCheck}USA${opt2}${compositeCheck}`;
+    const l3 = 'RIVERA<<SOFIA<ELENA<<<<<<<<<<<';
+
+    const res = parseMrz(`${l1}\n${l2}\n${l3}`, { now: REF_NOW });
+    assert.equal(res.ok, true);
+    assert.equal(res.fields.id_number, extDoc);
+    assert.equal(res.fields.last_name, 'Rivera');
+    assert.equal(res.fields.first_name, 'Sofia');
+    assert.equal(res.meta.format, 'TD1');
+    assert.equal(res.meta.checkDigitsValid, true);
+});
+
+test('parseMrz splits bare \\r swipe lines and normalizes 1-2 trailing < fillers ONLY on valid non-check-digit lines', () => {
+    // Bare \r line endings on both TD3 and TD1
+    const td3Cr = `${ICAO_TD3_L1}\r${ICAO_TD3_L2}`;
+    const td3CrRes = parseMrz(td3Cr, { now: REF_NOW });
+    assert.equal(td3CrRes.ok, true);
+    assert.equal(td3CrRes.fields.id_number, 'L898902C3');
+
+    const td1Cr = `${ICAO_TD1_L1}\r${ICAO_TD1_L2}\r${ICAO_TD1_L3}`;
+    const td1CrRes = parseMrz(td1Cr, { now: REF_NOW });
+    assert.equal(td1CrRes.ok, true);
+    assert.equal(td1CrRes.fields.id_number, 'D23145890');
+
+    // TD3 Line 1 trailing '<' drift of -2, -1, +1, +2 (lengths 42, 43, 45, 46)
+    for (const l1Variant of [
+        ICAO_TD3_L1.slice(0, 42),
+        ICAO_TD3_L1.slice(0, 43),
+        `${ICAO_TD3_L1}<`,
+        `${ICAO_TD3_L1}<<`,
+    ]) {
+        const res = parseMrz(`${l1Variant}\n${ICAO_TD3_L2}`, { now: REF_NOW });
+        assert.equal(res.ok, true, `expected TD3 L1 len ${l1Variant.length} to parse`);
+        assert.equal(res.fields.last_name, 'Eriksson');
+        assert.equal(res.fields.id_number, 'L898902C3');
+    }
+
+    // TD1 Line 3 trailing '<' drift of -2, -1, +1, +2 (lengths 28, 29, 31, 32)
+    for (const l3Variant of [
+        ICAO_TD1_L3.slice(0, 28),
+        ICAO_TD1_L3.slice(0, 29),
+        `${ICAO_TD1_L3}<`,
+        `${ICAO_TD1_L3}<<`,
+    ]) {
+        const res = parseMrz(`${ICAO_TD1_L1}\n${ICAO_TD1_L2}\n${l3Variant}`, { now: REF_NOW });
+        assert.equal(res.ok, true, `expected TD1 L3 len ${l3Variant.length} to parse`);
+        assert.equal(res.fields.last_name, 'Eriksson');
+        assert.equal(res.fields.id_number, 'D23145890');
+    }
+
+    // Strictly reject: >2 char drift, non-'<' trailing excess, check-digit line length drift, or invalid check digit
+    assert.equal(parseMrz(`${ICAO_TD3_L1.slice(0, 41)}\n${ICAO_TD3_L2}`, { now: REF_NOW }).ok, false);
+    assert.equal(parseMrz(`${ICAO_TD3_L1}<<<\n${ICAO_TD3_L2}`, { now: REF_NOW }).ok, false);
+    assert.equal(parseMrz(`${ICAO_TD3_L1}A\n${ICAO_TD3_L2}`, { now: REF_NOW }).ok, false);
+    assert.equal(parseMrz(`${ICAO_TD3_L1}\n${ICAO_TD3_L2}<`, { now: REF_NOW }).ok, false);
+    assert.equal(parseMrz(`${ICAO_TD3_L1.slice(0, 43)}\n${ICAO_TD3_L2.slice(0, 43)}5`, { now: REF_NOW }).ok, false);
+    assert.equal(parseMrz(`${ICAO_TD1_L1}\n${ICAO_TD1_L2}\n${ICAO_TD1_L3.slice(0, 27)}`, { now: REF_NOW }).ok, false);
+    assert.equal(parseMrz(`${ICAO_TD1_L1}\n${ICAO_TD1_L2}\n${ICAO_TD1_L3}X`, { now: REF_NOW }).ok, false);
+    assert.equal(parseMrz(`${ICAO_TD1_L1.slice(0, 29)}\n${ICAO_TD1_L2}\n${ICAO_TD1_L3}`, { now: REF_NOW }).ok, false);
+});

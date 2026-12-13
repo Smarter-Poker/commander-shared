@@ -122,3 +122,90 @@ test('compareFrontAndBackId returns insufficient_data when inputs are missing or
         },
     );
 });
+
+test('compareFrontAndBackId closes surname particle bypass while supporting generational suffixes, diacritics, leading zeros, 2/Z, date formats, and split first+middle names', () => {
+    // 1. Surname particle & divergent compound surname security bypasses MUST return mismatch
+    const bypassPairs = [
+        ['De La Cruz', 'De Leon'],
+        ['Van Der Berg', 'Van Halen'],
+        ['San Martin', 'San Jose'],
+        ['St James', 'St Claire'],
+        ['O Brien', 'O Connor'],
+        ['Garcia-Lopez', 'Garcia-Martinez'],
+        ['De La Cruz', 'De'],
+        ['Van Der Berg', 'Van'],
+        ['Santa Maria', 'Santa'],
+        ['Mc Donald', 'Mc'],
+        ['Mac Arthur', 'Mac'],
+        ['Al Mansoor', 'Al'],
+    ];
+    for (const [frontLast, backLast] of bypassPairs) {
+        const res = compareFrontAndBackId({ last_name: frontLast }, { last_name: backLast });
+        assert.equal(res.status, 'mismatch', `expected "${frontLast}" vs "${backLast}" to mismatch`);
+    }
+
+    // Short (<3 char) single-token prefix also rejected
+    assert.equal(compareFrontAndBackId({ first_name: 'J' }, { first_name: 'J Michael' }).status, 'mismatch');
+
+    // Legitimate strict prefix & generational suffixes still match
+    assert.equal(compareFrontAndBackId({ last_name: 'Garcia-Lopez' }, { last_name: 'Garcia' }).status, 'match');
+    assert.equal(compareFrontAndBackId({ last_name: 'De La Cruz Jr' }, { last_name: 'De La Cruz' }).status, 'match');
+    assert.equal(compareFrontAndBackId({ last_name: 'De La Cruz Jr.' }, { last_name: 'DELACRUZ' }).status, 'match');
+    for (const suffix of ['Jr', 'Sr', 'II', 'III', 'IV', 'V']) {
+        assert.equal(
+            compareFrontAndBackId({ last_name: `Smith ${suffix}` }, { last_name: 'SMITH' }).status,
+            'match',
+            `expected surname suffix ${suffix} to strip cleanly`,
+        );
+    }
+
+    // 2. Diacritic folding (NFD)
+    assert.equal(
+        compareFrontAndBackId(
+            { first_name: 'José', last_name: 'Peña' },
+            { first_name: 'JOSE', last_name: 'PENA' },
+        ).status,
+        'match',
+    );
+
+    // 3. Leading-zero tolerance for purely numeric DLNs (>= 6 significant digits)
+    assert.equal(compareFrontAndBackId({ id_number: '01234567' }, { id_number: '1234567' }).status, 'match');
+    assert.equal(compareFrontAndBackId({ id_number: '00123456' }, { id_number: '123456' }).status, 'match');
+    assert.equal(compareFrontAndBackId({ id_number: '012345' }, { id_number: '12345' }).status, 'mismatch');
+    assert.equal(compareFrontAndBackId({ id_number: '0A123456' }, { id_number: 'A123456' }).status, 'mismatch');
+
+    // 4. 2 <-> Z confusable group on id_number
+    assert.equal(compareFrontAndBackId({ id_number: 'Z1234567' }, { id_number: '21234567' }).status, 'match');
+
+    // 5. Additional DOB formats (YYYY/MM/DD, YYYY.MM.DD, YYYYMMDD)
+    for (const dobFmt of ['1985/08/15', '1985.08.15', '19850815']) {
+        assert.equal(
+            compareFrontAndBackId({ date_of_birth: dobFmt }, { date_of_birth: '1985-08-15' }).status,
+            'match',
+            `expected DOB format ${dobFmt} to match ISO`,
+        );
+    }
+
+    // 6. Split first_name + middle_name vs concatenated AAMVA DAC (both directions)
+    assert.equal(
+        compareFrontAndBackId(
+            { first_name: 'Mary', middle_name: 'Anne' },
+            { first_name: 'MARYANNE' },
+        ).status,
+        'match',
+    );
+    assert.equal(
+        compareFrontAndBackId(
+            { first_name: 'MARYANNE' },
+            { first_name: 'Mary', middle_name: 'Anne' },
+        ).status,
+        'match',
+    );
+    assert.equal(
+        compareFrontAndBackId(
+            { first_name: 'Mary', middle_name: 'Anne' },
+            { first_name: 'Sarah' },
+        ).status,
+        'mismatch',
+    );
+});

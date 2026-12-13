@@ -79,6 +79,7 @@ function loadMemberDetailHelpers() {
             formatMemberIdSummary,
             classifyIdViewAuthorizeResponse,
             drawIdImageWatermark,
+            shouldUpdateMemberIdExpiry,
         };
     `);
     return factory();
@@ -100,10 +101,32 @@ test('assessPortraitImageQuality detects glare, dark, blurry, crisp portraits, a
     assert.equal(glareRes.ok, false);
     assert.equal(glareRes.reason, 'glare');
     assert.match(glareRes.message, /Heavy Glare/);
+    assert.doesNotMatch(glareRes.message, /[\u2014\u2013]/, 'quality warnings must use ASCII hyphen, not em-dash');
 
-    // Also glare when >45% pixels >= 245 even if meanLuma <= 235
+    // Also glare when flash washes out center-50% box even if meanLuma <= 235
     const halfGlare = makeRgba(32, 32, (_x, y) => (y < 18 ? [250, 250, 250] : [90, 90, 90]));
     assert.equal(assessPortraitImageQuality(halfGlare).reason, 'glare');
+
+    // Standard white studio background (~53% outer white border > old 45% threshold,
+    // <= 65% new threshold, midtone/dark face+shoulders in center 50%) MUST PASS
+    const studioWhitePortrait = makeRgba(64, 80, (x, y) => {
+        const inSubject = x >= 12 && x < 52 && y >= 14 && y < 74;
+        if (!inSubject) return [252, 252, 252];
+        // Facial features with natural contrast inside center 50%
+        if ((x + y) % 4 < 2) return [170, 140, 120];
+        return [70, 58, 52];
+    });
+    assert.deepEqual(
+        assessPortraitImageQuality(studioWhitePortrait),
+        { ok: true, reason: null, message: '' },
+        'white studio background portrait must not false-fail glare',
+    );
+
+    // >65% total white washout STILL fails glare even if center box has some midtones
+    const washoutImg = makeRgba(64, 80, (x, y) => (
+        x >= 20 && x < 44 && y >= 24 && y < 60 ? [120, 100, 90] : [252, 252, 252]
+    ));
+    assert.equal(assessPortraitImageQuality(washoutImg).reason, 'glare');
 
     // 2. Too dark / blank black
     const darkImg = makeRgba(32, 32, () => [8, 10, 12]);
@@ -111,6 +134,7 @@ test('assessPortraitImageQuality detects glare, dark, blurry, crisp portraits, a
     assert.equal(darkRes.ok, false);
     assert.equal(darkRes.reason, 'dark');
     assert.match(darkRes.message, /Too Dark Or Blank/);
+    assert.doesNotMatch(darkRes.message, /[\u2014\u2013]/);
 
     // 3. Blurry / low contrast (uniform mid-gray -> stdDev=0)
     const flatGray = makeRgba(32, 32, () => [128, 128, 128]);
@@ -118,6 +142,7 @@ test('assessPortraitImageQuality detects glare, dark, blurry, crisp portraits, a
     assert.equal(flatRes.ok, false);
     assert.equal(flatRes.reason, 'blurry');
     assert.match(flatRes.message, /Blurry Or Low Contrast/);
+    assert.doesNotMatch(flatRes.message, /[\u2014\u2013]/);
 
     // Smooth low-gradient ramp (stdDev > 12 but neighbor gradient < 3.5 -> blurry!)
     const softBlur = makeRgba(64, 32, (x) => {
@@ -125,6 +150,30 @@ test('assessPortraitImageQuality detects glare, dark, blurry, crisp portraits, a
         return [v, v, v];
     });
     assert.equal(assessPortraitImageQuality(softBlur).reason, 'blurry');
+
+    // Scale-invariance: sharp 540x750 high-res camera portrait passes identically to 64x80,
+    // while blurry 540x750 ramp still fails 'blurry'.
+    const sharpHighRes = makeRgba(540, 750, (x, y) => {
+        const cellX = Math.floor((x * 16) / 540);
+        const cellY = Math.floor((y * 20) / 750);
+        return (cellX + cellY) % 2 === 0 ? [170, 145, 130] : [60, 55, 70];
+    });
+    assert.deepEqual(
+        assessPortraitImageQuality(sharpHighRes),
+        { ok: true, reason: null, message: '' },
+        'sharp 540x750 camera portrait must pass scale-invariant quality check',
+    );
+    const blurryHighRes = makeRgba(540, 750, (x) => {
+        const v = 90 + Math.round((x / 539) * 80);
+        return [v, v, v];
+    });
+    assert.equal(assessPortraitImageQuality(blurryHighRes).reason, 'blurry');
+
+    // Non-finite ratio options safely default to (0, 0, 1, 1)
+    assert.deepEqual(
+        assessPortraitImageQuality(studioWhitePortrait, { xRatio: NaN, yRatio: Infinity, wRatio: -Infinity, hRatio: 'bad' }),
+        { ok: true, reason: null, message: '' },
+    );
 
     // 4. Crisp high-contrast portrait (both ImageData and canvas input)
     const crisp = makeRgba(32, 32, (x, y) => {
@@ -150,20 +199,31 @@ test('encodeWaiverSignatureCanvas rejects blank canvases, encodes drawn signatur
     const blankWhite = makeCanvasFromRgba(makeRgba(16, 16, () => [255, 255, 255, 255]));
     assert.equal(encodeWaiverSignatureCanvas(blankWhite), null);
 
-    // Signed transparent canvas -> PNG data URL, optionally clears
-    const signedTransparent = makeCanvasFromRgba(makeRgba(16, 16, (x, y) => (
-        x === y ? [20, 20, 20, 255] : [0, 0, 0, 0]
+    // Accidental 1px tap dot and tiny 39px smudge MUST be rejected (< 40 inked pixels)
+    const singleTap = makeCanvasFromRgba(makeRgba(64, 32, (x, y) => (
+        x === 10 && y === 10 ? [20, 20, 20, 255] : [0, 0, 0, 0]
+    )));
+    assert.equal(encodeWaiverSignatureCanvas(singleTap), null);
+
+    const tinySmudge = makeCanvasFromRgba(makeRgba(64, 32, (x, y) => (
+        y === 10 && x < 39 ? [20, 20, 20, 255] : [0, 0, 0, 0]
+    )));
+    assert.equal(encodeWaiverSignatureCanvas(tinySmudge), null);
+
+    // Signed transparent canvas (>= 40 inked pixels) -> PNG data URL, optionally clears
+    const signedTransparent = makeCanvasFromRgba(makeRgba(64, 32, (x, y) => (
+        y === 12 && x >= 5 && x < 50 ? [20, 20, 20, 255] : [0, 0, 0, 0]
     )));
     const encoded1 = encodeWaiverSignatureCanvas(signedTransparent, { clear: true });
     assert.ok(encoded1);
     assert.equal(encoded1.contentType, 'image/png');
     assert.match(encoded1.data, /^data:image\/png;base64,/);
     assert.equal(signedTransparent.cleared, true);
-    assert.equal(signedTransparent.width, 16, 'clear should not collapse dimensions');
+    assert.equal(signedTransparent.width, 64, 'clear should not collapse dimensions');
 
-    // Signed opaque canvas with collapse: true -> encodes and collapses to 0x0
-    const signedOpaque = makeCanvasFromRgba(makeRgba(16, 16, (x, y) => (
-        y === 8 && x >= 3 && x <= 12 ? [15, 23, 42, 255] : [255, 255, 255, 255]
+    // Signed opaque canvas (>= 40 inked pixels) with collapse: true -> encodes and collapses to 0x0
+    const signedOpaque = makeCanvasFromRgba(makeRgba(64, 32, (x, y) => (
+        y === 16 && x >= 4 && x < 52 ? [15, 23, 42, 255] : [255, 255, 255, 255]
     )));
     const encoded2 = encodeWaiverSignatureCanvas(signedOpaque, { collapse: true });
     assert.ok(encoded2);
@@ -249,11 +309,13 @@ function withMockCanvasEnv(fn) {
         });
 }
 
-test('decodeM280FlatbedFrame reports detectedSide (back, passport, front, unknown) and computes portraitQuality before disposing canvases', async () => {
-    // No document -> unknown
-    const noCanvas = await decodeM280FlatbedFrame({ rgba: new Uint8ClampedArray(16), width: 2, height: 2 });
+test('decodeM280FlatbedFrame reports detectedSide (back, passport, front, unknown), handles TD1 back MRZ without portrait check, and zeroes rawFrame on early exit', async () => {
+    // No document -> unknown AND rawFrame.rgba is zero-filled before returning
+    const earlyRgba = new Uint8ClampedArray(16).fill(211);
+    const noCanvas = await decodeM280FlatbedFrame({ rgba: earlyRgba, width: 2, height: 2 });
     assert.equal(noCanvas.ok, false);
     assert.equal(noCanvas.detectedSide, 'unknown');
+    assert.equal(earlyRgba.every((b) => b === 0), true, 'rawFrame.rgba must be zeroed when no canvas is available');
 
     await withMockCanvasEnv(async ({ createdCanvases }) => {
         const makeCrispFrame = () => {
@@ -298,6 +360,46 @@ test('decodeM280FlatbedFrame reports detectedSide (back, passport, front, unknow
             resetFaceReaderForTests();
         }
 
+        // 2b. TD1 Travel ID back MRZ -> mode: 'mrz', detectedSide: 'back', NO portraitQuality on back!
+        const td1MrzText = 'I<UTOD231458907<<<<<<<<<<<<<<<\n7408122F1204159UTO<<<<<<<<<<<6\nERIKSSON<<ANNA<MARIA<<<<<<<<<<';
+        resetFaceReaderForTests();
+        try {
+            registerFaceReader(async (_canvas, opts) => (opts?.mrz ? { text: td1MrzText, confidence: 92 } : { text: '', confidence: 0 }));
+            const td1Res = await decodeM280FlatbedFrame(makeCrispFrame(), {
+                readLicenceFace,
+                hasFaceReader,
+            });
+            assert.equal(td1Res.ok, true);
+            assert.equal(td1Res.mode, 'mrz');
+            assert.equal(td1Res.detectedSide, 'back');
+            assert.equal(td1Res.fields.id_type, 'id_card');
+            assert.equal(td1Res.meta.format, 'TD1');
+            assert.equal('portraitQuality' in td1Res, false, 'TD1 back MRZ must not run portrait quality on card back');
+        } finally {
+            resetFaceReaderForTests();
+        }
+
+        // 2c. pdfResult MRZ branch derives orientation from flatbed-180 and separates TD1 vs TD3
+        const td1Pdf180 = await decodeM280FlatbedFrame(makeCrispFrame(), {
+            decodePdf417FromCandidates: async () => ({ ok: true, label: 'flatbed-180', value: td1MrzText }),
+            parseAamva,
+        });
+        assert.equal(td1Pdf180.ok, true);
+        assert.equal(td1Pdf180.mode, 'mrz');
+        assert.equal(td1Pdf180.detectedSide, 'back');
+        assert.equal(td1Pdf180.orientation, 'rotated180');
+        assert.equal('portraitQuality' in td1Pdf180, false);
+
+        const td3Pdf180 = await decodeM280FlatbedFrame(makeCrispFrame(), {
+            decodePdf417FromCandidates: async () => ({ ok: true, label: 'flatbed-180', value: mrzText }),
+            parseAamva,
+        });
+        assert.equal(td3Pdf180.ok, true);
+        assert.equal(td3Pdf180.mode, 'face');
+        assert.equal(td3Pdf180.detectedSide, 'passport');
+        assert.equal(td3Pdf180.orientation, 'rotated180');
+        assert.deepEqual(td3Pdf180.portraitQuality, { ok: true, reason: null, message: '' });
+
         // 3. US Card-Face OCR with dark portrait -> detectedSide: 'front' + portraitQuality.reason === 'dark'
         const darkFrame = {
             rgba: new Uint8ClampedArray(64 * 48 * 4).fill(8),
@@ -339,21 +441,40 @@ test('decodeM280FlatbedFrame reports detectedSide (back, passport, front, unknow
 // IdCaptureModal PASSPORT MRZ, PORTRAIT QUALITY, AND FRONT FIELDS
 // ---------------------------------------------------------------------------
 
-test('IdCaptureModal supports idType="passport", immediate MRZ completion, portraitQuality, and frontFields with RAM wipe invariants', () => {
+test('IdCaptureModal enforces passport confirm/retake, TD1 back-on-front guard, back MRZ OCR, full close reset, pixel wipes, iOS recovery, timeout guard, and passport aspect', () => {
     assert.match(captureSrc, /idType = 'drivers_license',/);
     assert.match(captureSrc, /import \{ parseMrz \} from '\.\.\/\.\.\/\.\.\/lib\/idscan\/mrz\.mjs';/);
     assert.match(captureSrc, /assessPortraitImageQuality/);
     assert.match(captureSrc, /const isPassportMode = idType === 'passport';/);
-    assert.match(captureSrc, /if \(isPassportMode \|\| mrzMatched\)/);
-    assert.match(captureSrc, /frontFields:\s*fields/);
-    assert.match(captureSrc, /portraitQuality/);
+    assert.match(captureSrc, /const PASSPORT_ASPECT = 1\.42;/);
+    assert.match(captureSrc, /const maxGuideH = h \* 0\.86;/);
 
-    const frontOnlyIdx = captureSrc.indexOf('const completeFrontOnly = useCallback');
-    assert.ok(frontOnlyIdx > -1);
-    const frontOnlyBody = captureSrc.slice(frontOnlyIdx, frontOnlyIdx + 900);
+    // Front-only passport flow excludes TD1 and transitions to confirm (never silent auto-close)
+    assert.match(captureSrc, /frontRead\.fields\?\.id_type === 'passport' && frontRead\.meta\?\.format !== 'TD1'/);
+    assert.match(captureSrc, /frontRead\.meta\?\.format === 'TD1' \|\| frontRead\.fields\?\.id_type === 'id_card'/);
+    assert.match(captureSrc, /Passport MRZ Not Read/);
+    assert.match(captureSrc, /Back Of Travel ID Scanned First/);
+    assert.doesNotMatch(captureSrc, /completeFrontOnlyRef\.current\?\.\(/, 'passport flow must show confirm/retake instead of silently auto-closing');
+
+    // Back-side TD1 MRZ OCR runs before front-face fallback & id_card copy mentions back MRZ
+    assert.match(captureSrc, /readLicenceFace\(canvas, \{ mrz: true \}\)/);
+    assert.match(captureSrc, /Position The Back MRZ Or Barcode Inside The Frame/);
+
+    // Full state reset on !isOpen, iOS visibility track recovery, timedOut + frontReadAttemptedRef guards, rotated preview
+    assert.match(captureSrc, /if \(!isOpen\) \{[\s\S]*frontReadAttemptedRef\.current = false;[\s\S]*setPhase\('camera'\);[\s\S]*setSide\('front'\);[\s\S]*setParsed\(null\);[\s\S]*setDecodeState\(null\);[\s\S]*setBusy\(false\);[\s\S]*setCameraError\(null\);/);
+    assert.match(captureSrc, /tracks\.every\(\(t\) => t\.readyState === 'live'\)/);
+    assert.match(captureSrc, /let timedOut = false;/);
+    assert.match(captureSrc, /const frontReadAttemptedRef = useRef\(false\);/);
+    assert.match(captureSrc, /side === 'front' && frontOrientationRef\.current === 'rotated180'/);
+    assert.doesNotMatch(captureSrc, /new ImageData\(\s*new Uint8ClampedArray\(/, 'every temporary Uint8ClampedArray copy must be held and wiped in finally');
+
+    // finish handles front-only passport and wipes buffers before onComplete(payload)
+    const finishIdx = captureSrc.indexOf('const finish = useCallback');
+    assert.ok(finishIdx > -1);
+    const finishBody = captureSrc.slice(finishIdx, finishIdx + 900);
     assert.ok(
-        frontOnlyBody.indexOf('destroyImages()') > -1 && frontOnlyBody.indexOf('destroyImages()') < frontOnlyBody.indexOf('onComplete(payload)'),
-        'completeFrontOnly must wipe pixel buffers before calling onComplete(payload)',
+        finishBody.indexOf('destroyImages()') > -1 && finishBody.indexOf('destroyImages()') < finishBody.indexOf('onComplete(payload)'),
+        'finish must wipe pixel buffers before calling onComplete(payload)',
     );
 });
 
@@ -426,10 +547,13 @@ test('MemberDetailPanel fails closed on canViewIdImages, masks non-supervisor ID
     assert.equal(rateLim.ok, false);
     assert.equal(rateLim.preservePin, true);
 
-    // Diagonal semi-transparent canvas watermark drawing
+    // Diagonal high-contrast tiled canvas watermark drawing (uncapped proportional fontSize, stroke + fill, X & Y tiling)
     const calls = [];
     const mockCtx = {
         fillStyle: '',
+        strokeStyle: '',
+        lineWidth: 0,
+        lineJoin: '',
         font: '',
         textAlign: '',
         textBaseline: '',
@@ -437,14 +561,34 @@ test('MemberDetailPanel fails closed on canViewIdImages, masks non-supervisor ID
         restore: () => calls.push('restore'),
         translate: (x, y) => calls.push(['translate', x, y]),
         rotate: (rad) => calls.push(['rotate', rad]),
+        measureText: (text) => ({ width: text.length * 18 }),
+        strokeText: (text, x, y) => calls.push(['strokeText', text, x, y]),
         fillText: (text, x, y) => calls.push(['fillText', text, x, y]),
     };
-    const wmText = drawIdImageWatermark(mockCtx, 800, 500, 'Dan Owner', new Date('2026-12-13T18:30:00Z'));
+    const wmText = drawIdImageWatermark(mockCtx, 1400, 900, 'Dan Owner', new Date('2026-12-13T18:30:00Z'));
     assert.match(wmText, /^Viewed By Dan Owner \u2022 /);
     assert.equal(calls[0], 'save');
     assert.equal(calls[calls.length - 1], 'restore');
+    assert.equal(mockCtx.font, `600 ${Math.round(900 * 0.045)}px sans-serif`, 'fontSize must scale proportionally without 28px cap');
+    assert.equal(mockCtx.strokeStyle, 'rgba(0, 0, 0, 0.45)');
+    assert.equal(mockCtx.fillStyle, 'rgba(255, 255, 255, 0.52)');
     assert.ok(calls.some((c) => Array.isArray(c) && c[0] === 'rotate' && c[1] < 0), 'watermark must rotate diagonally');
-    assert.ok(calls.some((c) => Array.isArray(c) && c[0] === 'fillText' && c[1] === wmText));
+    const strokeCalls = calls.filter((c) => Array.isArray(c) && c[0] === 'strokeText' && c[1] === wmText);
+    const fillCalls = calls.filter((c) => Array.isArray(c) && c[0] === 'fillText' && c[1] === wmText);
+    assert.ok(strokeCalls.length >= 4, 'watermark must tile strokeText across both X and Y');
+    assert.ok(fillCalls.length >= 4, 'watermark must tile fillText across both X and Y');
+    assert.ok(new Set(fillCalls.map((c) => c[2])).size >= 2, 'watermark must tile across multiple X positions');
+    assert.ok(new Set(fillCalls.map((c) => c[3])).size >= 2, 'watermark must tile across multiple Y positions');
+
+    // Frontend H1: shouldUpdateMemberIdExpiry fills missing expiry and upgrades expired -> valid renewed expiry only
+    const { shouldUpdateMemberIdExpiry } = loadMemberDetailHelpers();
+    const refNow = new Date('2026-12-13T12:00:00Z');
+    assert.equal(shouldUpdateMemberIdExpiry(null, '2030-05-01', refNow), '2030-05-01');
+    assert.equal(shouldUpdateMemberIdExpiry('', '2026-12-13', refNow), '2026-12-13');
+    assert.equal(shouldUpdateMemberIdExpiry(null, '2025-01-01', refNow), null, 'expired scanned ID must not overwrite missing expiry');
+    assert.equal(shouldUpdateMemberIdExpiry('2025-01-01', '2031-08-15', refNow), '2031-08-15', 'renewed future expiry replaces expired expiry');
+    assert.equal(shouldUpdateMemberIdExpiry('2029-01-01', '2031-08-15', refNow), null, 'valid unexpired expiry must not be overwritten');
+    assert.equal(shouldUpdateMemberIdExpiry('2025-01-01', '2026-01-01', refNow), null, 'expired scan must not replace expired expiry');
 });
 
 test('MemberDetailPanel enforces fail-closed View ID gating, PIN authorize_view, X-Id-View-Token, 60s timer, visibilitychange/blur wipe, re-scan confirm, and waiver badge', () => {
@@ -463,9 +607,11 @@ test('MemberDetailPanel enforces fail-closed View ID gating, PIN authorize_view,
     assert.match(panelSrc, /const idViewTokenRef = useRef\(null\);/);
     assert.doesNotMatch(panelSrc, /(?:localStorage|sessionStorage)[^\n]*(?:view_token|idViewToken|idViewPin)/);
 
-    // 4. Streaming GET passes X-Id-View-Token header and draws watermark immediately after drawImage(bitmap)
+    // 4. Streaming GET passes X-Id-View-Token header, scales small bitmaps by DPR, fills solid white on waiver, and draws watermark
     assert.match(panelSrc, /'X-Id-View-Token':\s*viewToken/);
-    assert.match(panelSrc, /ctx\.drawImage\(bitmap, 0, 0\);\s*drawIdImageWatermark\(ctx, canvas\.width, canvas\.height, activeVerifier\);/);
+    assert.match(panelSrc, /if \(side === 'waiver'\) \{\s*ctx\.fillStyle = '#FFFFFF';\s*ctx\.fillRect\(0, 0, canvas\.width, canvas\.height\);/);
+    assert.match(panelSrc, /ctx\.drawImage\(bitmap, 0, 0\);[\s\S]{0,160}drawIdImageWatermark\(ctx, canvas\.width, canvas\.height, activeVerifier\);/);
+    assert.match(panelSrc, /const scaleFactor = Math\.min\(bitmap\.width, bitmap\.height\) < 600 \? dpr : 1;/);
 
     // 5. 60-second auto-hide countdown + visibilitychange (document.hidden) + window.blur instant wipe
     assert.match(panelSrc, /Auto-Hiding In \{idViewSecondsLeft\}s/);
@@ -474,11 +620,26 @@ test('MemberDetailPanel enforces fail-closed View ID gating, PIN authorize_view,
     assert.match(panelSrc, /window\.addEventListener\('blur', handleWindowBlur\)/);
     assert.match(panelSrc, /const handleWindowBlur = \(\) => \{\s*clearIdImageViewer\(\);/);
 
-    // 6. Safe Re-Scan confirmation before launching IdCaptureModal when stored ID images exist (including cashier boolean flags)
+    // 6. Safe Re-Scan confirmation, C2 cashier id_number protection, C4 waiver canvas, C5 monotonic guards, H4 layout/no-double-fetch, M4/H1 backfill, M5 ICAO country option
     assert.match(panelSrc, /Replace Existing Stored ID Images\?/);
     assert.match(panelSrc, /Confirm Replace/);
     assert.match(panelSrc, /if \(activeHasFront \|\| activeHasBack \|\| activeCapturedAt\)\s*\{\s*setShowRescanConfirm\(true\);/);
-    assert.match(panelSrc, /!sanitizeOptionalText\(current\.id_number\)\s*&&\s*!sanitizeOptionalText\(current\.id_number_masked\)\s*&&\s*!current\.has_id_on_file/);
+    assert.match(panelSrc, /if \(idNumberValue !== null \|\| \(canViewIdImages && activeMember\.id_number !== undefined\)\)/);
+    assert.match(panelSrc, /data-testid="member-detail-id-number-masked-readonly"/);
+    assert.match(panelSrc, /\{activeMember\.id_number_masked \|\| 'On File'\} \(Supervisor Only\)/);
+    assert.match(panelSrc, /const waiverIdCanvasRef = useRef\(null\);/);
+    assert.match(panelSrc, /if \(avail\.hasWaiver\) sidesToFetch\.push\('waiver'\);/);
+    assert.match(panelSrc, /data-testid="member-detail-waiver-canvas"/);
+    assert.match(panelSrc, /collapseCanvas\(waiverIdCanvasRef\.current\)/);
+    assert.match(panelSrc, /const idUploadReqIdRef = useRef\(0\);/);
+    assert.match(panelSrc, /const idViewReqIdRef = useRef\(0\);/);
+    assert.match(panelSrc, /const pinSaveReqIdRef = useRef\(0\);/);
+    assert.match(panelSrc, /const idCapturePrepReqIdRef = useRef\(0\);/);
+    assert.match(panelSrc, /max-h-\[42vh\] w-auto max-w-full mx-auto block rounded/);
+    assert.match(panelSrc, /const idImageAvailabilityRef = useRef\(/);
+    assert.match(panelSrc, /const handleOpenIdCapture = useCallback\(\(\) => \{\s*clearIdImageViewer\(\);/);
+    assert.match(panelSrc, /const hasMaskedField = current\.id_number_masked !== undefined;/);
+    assert.match(panelSrc, /editForm\.id_state && !US_STATES\.includes\(editForm\.id_state\)/);
     assert.match(panelSrc, /merged\.has_id_front = Boolean\(metaSource\.has_front\);/);
     assert.match(panelSrc, /const deadlineMs = Date\.now\(\) \+ initialSeconds \* 1000;/);
     assert.match(panelSrc, /<option value="id_card">Passport Card \/ Travel ID<\/option>/);

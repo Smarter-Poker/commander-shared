@@ -10,12 +10,14 @@
  *        platform auth + Commander localStorage/sessionStorage purge,
  *        `commander_explicit_logout = '1'`, cross-tab broadcast, IndexedDB & SW cache purge)
  *   2. MemberDetailPanel.jsx:
- *      - Strict 4-digit numeric PIN enforcement (`maxLength={4}`, `'Enter Your 4-Digit Staff PIN'`)
- *      - Touch-friendly 0-9 numeric keypad + 4 PIN dots synced with hardware keyboard entry
+ *      - 4 to 6-digit numeric PIN compatibility (`maxLength={6}`, `/^\d{4,6}$/`, legacy bcrypt PIN safe)
+ *      - Touch-friendly 0-9 numeric keypad + PIN dots synced with hardware keyboard entry (edit save AND ID view unlock)
  *      - `purpose: 'override'` on POST /api/commander/staff/verify-pin
- *      - HTTP >= 500 & 429 handling preserving entered 4 PIN digits & House Title Case copy
+ *      - HTTP >= 500 & 429 handling preserving entered PIN digits & House Title Case copy
  *      - Accurate PIN modal heading ('Verify Staff PIN' vs 'Manager PIN Required')
  *        and pre-submit `MANAGER_ROLES` enforcement on tier/banned/suspended/balance edits
+ *      - C2 protection: cashier terminal never sends `id_number: null` on save
+ *      - C5 monotonic ABA request-ID race guard on `verifyPinAndSave`
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -69,14 +71,15 @@ function loadMemberPanelHelpers() {
       CASHIER_VIEW_ROLES,
       MANAGER_ROLES,
       RESTRICTED_MEMBER_STATUSES,
-      PIN_LENGTH,
+      PIN_MIN_LENGTH,
+      PIN_MAX_LENGTH,
       PIN_DIGITS_REGEX,
       PIN_REQUIRED_MESSAGE,
       ID_VIEW_PIN_REQUIRED_MESSAGE,
       PIN_SERVER_ERROR_MESSAGE,
       PIN_RATE_LIMIT_FALLBACK,
       sanitizePinDigits,
-      isValidFourDigitPin,
+      isValidStaffPin,
       requiresManagerPinForEdit,
       classifyMemberPinResponse,
     };
@@ -528,15 +531,14 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
   assert.equal(mockWindow.location.href, '/commander/login');
 });
 
-test('MemberDetailPanel enforces strict 4-digit PIN, touch 0-9 keypad + 4 dots, hardware keyboard sync, purpose: override, 5xx/429 preservation, and House Title Case copy', () => {
+test('MemberDetailPanel supports 4-6 digit PIN compatibility, touch 0-9 keypad on both edit save and ID view unlock, hardware keyboard sync, purpose: override, 5xx/429 preservation, and House Title Case copy', () => {
   assert.doesNotMatch(panelSrc, /[\u2014\u2013]/, 'MemberDetailPanel must have zero em/en dashes');
   assert.doesNotMatch(panelSrc, /\p{Extended_Pictographic}/u, 'MemberDetailPanel must have zero emoji');
   assert.doesNotMatch(panelSrc, /window\.open\s*\(/, 'MemberDetailPanel must not call window.open(');
-  assert.doesNotMatch(panelSrc, /maxLength=\{6\}/, 'MemberDetailPanel must never allow 6-digit PINs');
 
   const verifyBlock = extractBraceBlock(panelSrc, 'const verifyPinAndSave = async () =>');
-  assert.match(verifyBlock, /!isValidFourDigitPin\(pinValue\) \|\| pinValue\.length !== 4/);
-  assert.match(verifyBlock, /setPinError\('Enter Your 4-Digit Staff PIN'\)/);
+  assert.match(verifyBlock, /!isValidStaffPin\(pinValue\)/);
+  assert.match(verifyBlock, /setPinError\(PIN_REQUIRED_MESSAGE\)/);
   assert.match(verifyBlock, /\/api\/commander\/staff\/verify-pin/);
   assert.match(verifyBlock, /purpose:\s*'override'/);
   assert.match(verifyBlock, /classifyMemberPinResponse\(pinRes\.status,\s*pinJson\)/);
@@ -545,7 +547,7 @@ test('MemberDetailPanel enforces strict 4-digit PIN, touch 0-9 keypad + 4 dots, 
   assert.match(verifyBlock, /override_staff_session:\s*pinData\.staff\?\.sig \? pinData\.staff : undefined/);
   assert.match(verifyBlock, /putHeaders\['x-staff-override'\] = JSON\.stringify\(pinData\.staff\)/);
 
-  // Touch-friendly 0-9 keypad + 4 PIN dots + hardware keyboard listener + synced input
+  // Touch-friendly 0-9 keypad + PIN dots + hardware keyboard listener + synced input on BOTH edit modal AND ID view unlock
   assert.match(panelSrc, /data-testid="member-detail-pin-dots"/);
   assert.match(panelSrc, /data-testid=\{`member-detail-pin-dot-\$\{idx\}`\}/);
   assert.match(panelSrc, /data-testid="member-detail-pin-input"/);
@@ -555,21 +557,26 @@ test('MemberDetailPanel enforces strict 4-digit PIN, touch 0-9 keypad + 4 dots, 
   assert.match(panelSrc, /data-testid="member-detail-pin-clear"/);
   assert.match(panelSrc, /data-testid="member-detail-pin-backspace"/);
   assert.match(panelSrc, /data-testid="member-detail-pin-confirm"/);
-  assert.match(panelSrc, /disabled=\{pinLoading \|\| pinValue\.length !== 4\}/);
+  assert.match(panelSrc, /disabled=\{pinLoading \|\| !isValidStaffPin\(pinValue\)\}/);
+  assert.match(panelSrc, /data-testid="member-detail-id-view-pin-keypad"/);
+  assert.match(panelSrc, /data-testid="member-detail-id-view-pin-key-0"/);
+  assert.match(panelSrc, /data-testid="member-detail-id-view-pin-clear"/);
+  assert.match(panelSrc, /data-testid="member-detail-id-view-pin-backspace"/);
+  assert.match(panelSrc, /disabled=\{idViewPinLoading \|\| !isValidStaffPin\(idViewPin\)\}/);
   assert.match(panelSrc, /window\.addEventListener\('keydown', onPinModalKeyDown\)/);
   assert.match(panelSrc, /window\.removeEventListener\('keydown', onPinModalKeyDown\)/);
-  assert.match(panelSrc, /maxLength=\{4\}/);
+  assert.match(panelSrc, /maxLength=\{6\}/);
 
   // Modal heading distinguishes Verify Staff PIN vs Manager PIN Required
   assert.match(panelSrc, /managerPinRequired \? 'Manager PIN Required' : 'Verify Staff PIN'/);
 
-  // House Title Case verification for all new PIN copy
+  // House Title Case verification for all PIN copy
   const newUiStrings = [
     'Verify Staff PIN',
     'Manager PIN Required',
-    'Enter Your 4-Digit Staff PIN',
-    'Enter 4-Digit Owner / Supervisor PIN',
-    '4-Digit PIN',
+    'Enter Your 4 To 6-Digit Staff PIN',
+    'Enter 4 To 6-Digit Owner / Supervisor PIN',
+    '4-6 Digit PIN',
     'Clear',
     'Delete Digit',
     'Confirm',
@@ -586,114 +593,190 @@ test('MemberDetailPanel enforces strict 4-digit PIN, touch 0-9 keypad + 4 dots, 
   }
 });
 
-test('MemberDetailPanel sanitizePinDigits & isValidFourDigitPin strictly enforce 4 numeric digits', () => {
+test('MemberDetailPanel sanitizePinDigits & isValidStaffPin accept 4-6 numeric digits for legacy bcrypt PIN compatibility', () => {
   const {
-    PIN_LENGTH,
+    PIN_MIN_LENGTH,
+    PIN_MAX_LENGTH,
     PIN_REQUIRED_MESSAGE,
     ID_VIEW_PIN_REQUIRED_MESSAGE,
     sanitizePinDigits,
-    isValidFourDigitPin,
+    isValidStaffPin,
   } = loadMemberPanelHelpers();
 
-  assert.equal(PIN_LENGTH, 4);
-  assert.equal(PIN_REQUIRED_MESSAGE, 'Enter Your 4-Digit Staff PIN');
-  assert.equal(ID_VIEW_PIN_REQUIRED_MESSAGE, 'Enter 4-Digit Owner / Supervisor PIN');
+  assert.equal(PIN_MIN_LENGTH, 4);
+  assert.equal(PIN_MAX_LENGTH, 6);
+  assert.equal(PIN_REQUIRED_MESSAGE, 'Enter Your 4 To 6-Digit Staff PIN');
+  assert.equal(ID_VIEW_PIN_REQUIRED_MESSAGE, 'Enter 4 To 6-Digit Owner / Supervisor PIN');
 
   assert.equal(sanitizePinDigits(''), '');
   assert.equal(sanitizePinDigits('12ab34'), '1234');
-  assert.equal(sanitizePinDigits('123456'), '1234');
-  assert.equal(sanitizePinDigits('9-8-7-6-5'), '9876');
+  assert.equal(sanitizePinDigits('123456'), '123456');
+  assert.equal(sanitizePinDigits('12345678'), '123456');
+  assert.equal(sanitizePinDigits('9-8-7-6-5'), '98765');
   assert.equal(sanitizePinDigits(null), '');
 
-  assert.equal(isValidFourDigitPin('0000'), true);
-  assert.equal(isValidFourDigitPin('4829'), true);
-  for (const bad of ['', '1', '12', '123', '12345', '123456', '123a', ' 1234', null, undefined, 1234]) {
-    assert.equal(isValidFourDigitPin(bad), false, `expected invalid PIN for ${JSON.stringify(bad)}`);
+  for (const good of ['0000', '4829', '12345', '123456']) {
+    assert.equal(isValidStaffPin(good), true, `expected valid 4-6 digit PIN for ${good}`);
+  }
+  for (const bad of ['', '1', '12', '123', '1234567', '123a', ' 1234', null, undefined, 1234]) {
+    assert.equal(isValidStaffPin(bad), false, `expected invalid PIN for ${JSON.stringify(bad)}`);
   }
 });
 
-test('MemberDetailPanel verifyPinAndSave rejects non-4-digit PINs with exact House Title Case error and preserves 4 digits on 5xx and 429', async () => {
+test('MemberDetailPanel verifyPinAndSave accepts 4-6 digit PINs, preserves digits on 5xx/429, never wipes id_number on cashier terminal (C2), and guards stale ABA races (C5)', async () => {
   const {
-    isValidFourDigitPin,
+    PIN_REQUIRED_MESSAGE,
+    isValidStaffPin,
     classifyMemberPinResponse,
     MANAGER_ROLES,
     CASHIER_VIEW_ROLES,
   } = loadMemberPanelHelpers();
   const verifyBlock = extractBraceBlock(panelSrc, 'const verifyPinAndSave = async () =>');
 
-  const execVerify = async ({ pinValue, fetchImpl, managerPinRequired = false }) => {
+  const execVerify = async ({
+    pinValue,
+    fetchImpl,
+    managerPinRequired = false,
+    canViewIdImages = false,
+    activeMember = { id: 'm-1', venue_id: 'v-1' },
+    editForm = {},
+    detailLoaded = true,
+    mountedRef = { current: true },
+    prevMemberIdRef = { current: 'm-1' },
+    pinSaveReqIdRef = { current: 0 },
+  }) => {
     let currentPin = pinValue;
     let errMsg = '';
     let loading = false;
     let saving = false;
-    let fetchCalls = 0;
+    let fetchCalls = [];
+    let fullMemberUpdated = null;
+    let editingState = true;
+    let modalOpen = true;
     const runner = new Function(
-      'pinLoading', 'isValidFourDigitPin', 'pinValue', 'setPinError', 'setPinLoading', 'setSaving',
+      'pinLoading', 'isValidStaffPin', 'PIN_REQUIRED_MESSAGE', 'pinValue', 'setPinError', 'setPinLoading', 'setSaving',
       'activeMember', 'getVenueId', 'commanderFetch', 'classifyMemberPinResponse', 'setPinValue',
       'managerPinRequired', 'MANAGER_ROLES', 'CASHIER_VIEW_ROLES', 'sanitizeDateField', 'sanitizeOptionalText',
-      'editForm', 'detailLoaded', 'extractError', 'apiData', 'setFullMember', 'onUpdate', 'setEditing', 'setShowPinModal',
+      'editForm', 'detailLoaded', 'canViewIdImages', 'mountedRef', 'prevMemberIdRef', 'pinSaveReqIdRef',
+      'extractError', 'apiData', 'setFullMember', 'onUpdate', 'setEditing', 'setShowPinModal',
       `return (async () => { ${verifyBlock}; await verifyPinAndSave(); })();`,
     );
     await runner(
       false,
-      isValidFourDigitPin,
+      isValidStaffPin,
+      PIN_REQUIRED_MESSAGE,
       pinValue,
       (m) => { errMsg = m; },
       (v) => { loading = v; },
       (v) => { saving = v; },
-      { id: 'm-1', venue_id: 'v-1' },
+      activeMember,
       () => 'v-1',
-      async (...args) => { fetchCalls += 1; return fetchImpl(...args); },
+      async (url, opts) => { fetchCalls.push({ url, opts }); return fetchImpl(url, opts); },
       classifyMemberPinResponse,
       (v) => { currentPin = v; },
       managerPinRequired,
       MANAGER_ROLES,
       CASHIER_VIEW_ROLES,
-      (v) => v || null,
-      (v) => v || null,
-      {},
-      true,
+      (v) => (typeof v === 'string' && v.trim() ? v.trim() : null),
+      (v) => (typeof v === 'string' && v.trim() ? v.trim() : null),
+      editForm,
+      detailLoaded,
+      canViewIdImages,
+      mountedRef,
+      prevMemberIdRef,
+      pinSaveReqIdRef,
       (_j, f) => f,
       (j) => j?.data || {},
-      () => {},
+      (m) => { fullMemberUpdated = m; },
       null,
-      () => {},
-      () => {},
+      (v) => { editingState = v; },
+      (v) => { modalOpen = v; },
     );
-    return { currentPin, errMsg, loading, saving, fetchCalls };
+    return { currentPin, errMsg, loading, saving, fetchCalls, fullMemberUpdated, editingState, modalOpen };
   };
 
-  // Rejects non-4-digit PINs before any network call
-  for (const bad of ['', '12', '123', '12345', '123456', '12ab']) {
+  // Rejects <4, >6, and non-numeric PINs before any network call
+  for (const bad of ['', '12', '123', '1234567', '12ab']) {
     const out = await execVerify({ pinValue: bad, fetchImpl: async () => { throw new Error('must not fetch'); } });
-    assert.equal(out.errMsg, 'Enter Your 4-Digit Staff PIN');
-    assert.equal(out.fetchCalls, 0);
+    assert.equal(out.errMsg, 'Enter Your 4 To 6-Digit Staff PIN');
+    assert.equal(out.fetchCalls.length, 0);
   }
 
-  // Preserves entered 4 digits on HTTP 503 and HTTP 429
-  for (const [status, body, expectedMsg] of [
-    [503, { success: false }, 'Server Error Checking PIN. Try Again.'],
-    [429, { success: false, error: 'Too Many PIN Attempts' }, 'Too Many PIN Attempts'],
+  // Preserves entered 4-6 digits on HTTP 503 and HTTP 429 (including legacy 6-digit PIN)
+  for (const [pin, status, body, expectedMsg] of [
+    ['4829', 503, { success: false }, 'Server Error Checking PIN. Try Again.'],
+    ['482915', 429, { success: false, error: 'Too Many PIN Attempts' }, 'Too Many PIN Attempts'],
   ]) {
     const out = await execVerify({
-      pinValue: '4829',
+      pinValue: pin,
       fetchImpl: async () => ({ status, json: async () => body }),
     });
-    assert.equal(out.fetchCalls, 1);
-    assert.equal(out.currentPin, '4829', `expected 4 digits preserved on HTTP ${status}`);
+    assert.equal(out.fetchCalls.length, 1);
+    assert.equal(out.currentPin, pin, `expected PIN preserved on HTTP ${status}`);
     assert.equal(out.errMsg, expectedMsg);
     assert.equal(out.loading, false);
     assert.equal(out.saving, false);
   }
 
-  // Clears entered 4 digits on invalid PIN (401)
+  // Clears entered PIN on invalid PIN (401)
   const invalidOut = await execVerify({
-    pinValue: '4829',
+    pinValue: '48291',
     fetchImpl: async () => ({ status: 401, json: async () => ({ success: false, error: 'Invalid PIN' }) }),
   });
-  assert.equal(invalidOut.fetchCalls, 1);
+  assert.equal(invalidOut.fetchCalls.length, 1);
   assert.equal(invalidOut.currentPin, '');
   assert.equal(invalidOut.errMsg, 'Invalid PIN');
+
+  // C2 REGRESSION: Cashier terminal (canViewIdImages: false) with detailLoaded: true and blank editForm.id_number
+  // saving with a manager override PIN MUST NOT send id_number: null in the PUT payload!
+  const cashierOut = await execVerify({
+    pinValue: '123456',
+    canViewIdImages: false,
+    detailLoaded: true,
+    activeMember: { id: 'm-1', venue_id: 'v-1', id_number_masked: '****5227', has_id_on_file: true },
+    editForm: { first_name: 'Alex', last_name: 'River', id_number: '', membership_tier: 'monthly' },
+    managerPinRequired: true,
+    fetchImpl: async (url) => {
+      if (url.includes('/verify-pin')) {
+        return {
+          status: 200,
+          ok: true,
+          json: async () => ({ success: true, data: { valid: true, staff: { id: 'mgr-1', role: 'manager', sig: 'sig1' } } }),
+        };
+      }
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({ success: true, data: { member: { id: 'm-1', first_name: 'Alex' } } }),
+      };
+    },
+  });
+  assert.equal(cashierOut.fetchCalls.length, 2);
+  const putBody = JSON.parse(cashierOut.fetchCalls[1].opts.body);
+  assert.equal('id_number' in putBody, false, 'cashier terminal must NEVER send id_number: null to wipe stored ID');
+  assert.equal(cashierOut.editingState, false);
+  assert.equal(cashierOut.modalOpen, false);
+
+  // C5 REGRESSION: Switching members while verify-pin is in flight aborts PUT and never mutates new member state
+  const prevMemberIdRef = { current: 'm-1' };
+  const pinSaveReqIdRef = { current: 0 };
+  const raceOut = await execVerify({
+    pinValue: '4829',
+    prevMemberIdRef,
+    pinSaveReqIdRef,
+    fetchImpl: async () => {
+      // Simulate member switch before fetch settles
+      prevMemberIdRef.current = 'm-2';
+      pinSaveReqIdRef.current += 1;
+      return {
+        status: 200,
+        ok: true,
+        json: async () => ({ success: true, data: { valid: true, staff: { id: 's-1', role: 'manager', sig: 'sig1' } } }),
+      };
+    },
+  });
+  assert.equal(raceOut.fetchCalls.length, 1, 'stale member switch must abort before issuing PUT');
+  assert.equal(raceOut.fullMemberUpdated, null);
 });
 
 test('MemberDetailPanel classifyMemberPinResponse and requiresManagerPinForEdit enforce 5xx digit preservation, 429 surfacing, and MANAGER_ROLES gating', () => {
