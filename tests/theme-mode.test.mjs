@@ -20,6 +20,7 @@ import {
   classifyThemeRoute,
   resolveEffectiveTheme,
   applyThemeToDocument,
+  readThemeCookie,
   readStoredThemeMode,
   hasExplicitThemeOverride,
   writeStoredThemeMode,
@@ -436,5 +437,29 @@ test('buildThemeBootScript matches resolveEffectiveTheme 100% across routes, coo
     if (c.expectedMode) {
       assert.equal(boot.lsAfter, c.expectedMode);
     }
+  }
+});
+
+test('readThemeCookie and readStoredThemeMode ignore malformed percent-encoded cookies without throwing URIError', () => {
+  const prevDoc = globalThis.document;
+  const prevLS = globalThis.localStorage;
+  try {
+    const store = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+    };
+    globalThis.document = { cookie: `${THEME_COOKIE_NAME}=%; ${THEME_COOKIE_NAME}=%E0%A4%A` };
+    assert.equal(readThemeCookie(), null);
+    assert.equal(readStoredThemeMode(), null);
+
+    // Malformed entry followed by a valid entry must skip the malformed one and return the valid one
+    globalThis.document = { cookie: `${THEME_COOKIE_NAME}=%; ${THEME_COOKIE_NAME}=light` };
+    assert.equal(readThemeCookie(), 'light');
+    assert.equal(readStoredThemeMode(), 'light');
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.localStorage = prevLS;
   }
 });
