@@ -411,7 +411,7 @@ export default function BlindStructureEditor({
                             <div className="flex flex-wrap gap-2">
                                 {chipset.perPlayer.map((row) => (
                                     <span key={row.denomination} className="px-2 py-0.5 rounded bg-[#1054AE]/20 border border-[#1054AE]/40 text-[#F2F7FF] font-mono">
-                                        {row.count} x {row.denomination >= 1000 ? `${row.denomination / 1000}K` : row.denomination}
+                                        {row.count} × {row.denomination >= 1000 ? `${row.denomination / 1000}K` : row.denomination}
                                     </span>
                                 ))}
                             </div>
