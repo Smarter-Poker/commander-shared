@@ -757,7 +757,7 @@ export function calculateDynamicPoyPoints({
 export function parseImportedBlindStructure(rawInput, { defaultDuration = 20 } = {}) {
   const warnings = [];
   if (rawInput == null || String(rawInput).trim() === '') {
-    return { ok: false, levels: [], warnings: ['Input is empty.'] };
+    return { ok: false, levels: [], warnings: ['Input Is Empty.'] };
   }
 
   const trimmed = String(rawInput).trim();
@@ -791,7 +791,7 @@ export function parseImportedBlindStructure(rawInput, { defaultDuration = 20 } =
         return { ok: levels.length > 0, levels, warnings };
       }
     } catch {
-      warnings.push('Could not parse JSON; attempting tabular CSV/TSV parse.');
+      warnings.push('Could Not Parse JSON; Attempting Tabular CSV/TSV Parse.');
     }
   }
 
@@ -856,7 +856,7 @@ export function parseImportedBlindStructure(rawInput, { defaultDuration = 20 } =
         duration: Math.max(1, duration),
       });
     } else {
-      warnings.push(`Skipped unrecognized line ${i + 1}: "${line.slice(0, 60)}"`);
+      warnings.push(`Skipped Unrecognized Line ${i + 1}: "${line.slice(0, 60)}"`);
     }
   }
 
@@ -1026,12 +1026,12 @@ export function buildAccountingGlJournalCsv(tournament = {}, reconciliation = {}
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const PRESET_FLOOR_ANNOUNCEMENTS = [
-  { id: 'shuffle_up', label: 'Shuffle Up & Deal', type: 'announcement', message: 'Players, please take your seats. Dealers, shuffle up and deal!' },
-  { id: 'late_reg_15m', label: '15-Min Late Reg Last Call', type: 'warning', message: 'Last call for late registration and re-entries — 15 minutes remaining!' },
+  { id: 'shuffle_up', label: 'Shuffle Up & Deal', type: 'announcement', message: 'Players, Please Take Your Seats. Dealers, Shuffle Up And Deal!' },
+  { id: 'late_reg_15m', label: '15-Min Late Reg Last Call', type: 'warning', message: 'Last Call For Late Registration And Re-Entries: 15 Minutes Remaining!' },
   { id: 'late_reg_closed', label: 'Registration Closed', type: 'info', message: 'Late registration and re-entries are now closed. Official prize pool and payouts will post shortly.' },
   { id: 'hand_for_hand', label: 'Hand-For-Hand In Effect', type: 'warning', message: 'We are now Hand-For-Hand on the money bubble. Dealers, hold after each hand until instructed.' },
   { id: 'mystery_bounty_live', label: 'Mystery Bounties Live', type: 'announcement', message: 'Mystery Bounties are now LIVE! Bring your knockout bounty chips to the Mystery Vault stage on break.' },
   { id: 'final_table_redraw', label: 'Final Table Redraw', type: 'announcement', message: 'Congratulations Final Table! Please rack your chips and await your official Final Table seat draw.' },
   { id: 'bag_and_tag', label: 'Bag & Tag Procedure', type: 'info', message: 'End of Day play is complete. Count your chips, verify with the dealer, and seal your official chip bag.' },
-  { id: 'break_5m', label: 'Break Ending In 5 Min', type: 'info', message: 'Five minutes remaining in break. Please return to your assigned table promptly.' },
+  { id: 'break_5m', label: 'Break Ending In 5 Min', type: 'info', message: 'Five Minutes Remaining In Break. Please Return To Your Assigned Table Promptly.' },
 ];
