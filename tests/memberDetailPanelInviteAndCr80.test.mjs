@@ -595,15 +595,33 @@ test('MemberCard resolveCardPortraitUrl validates priority, skips default avatar
         'data:image/webp;base64,UklGRh4AAABXRUJQ',
     );
 
+    // Allows safe root-relative paths and public http/https URLs while skipping default avatars
+    assert.equal(
+        resolveCardPortraitUrl({
+            linked_profile: { avatar_url: '/avatars/custom-member-42.webp' },
+        }),
+        '/avatars/custom-member-42.webp',
+    );
+    assert.equal(
+        resolveCardPortraitUrl({
+            linked_profile: { avatar_url: 'http://cdn.smarter.poker/avatars/member-42.jpg' },
+        }),
+        'http://cdn.smarter.poker/avatars/member-42.jpg',
+    );
+
     // Blocks every unsafe / disallowed URL shape
     const blockedUrls = [
         '',
         '   ',
         '/avatars/table/free_ninja.png',
         '/default-avatar.png',
-        '/uploads/local-relative.jpg',
+        '/%64efault-avatar.png',
+        '//evil.example/photo.jpg',
+        '/\\evil.example/photo.jpg',
         'javascript:alert(1)',
-        'http://cdn.smarter.poker/insecure.jpg',
+        'http://127.0.0.1/insecure.jpg',
+        'http://localhost/insecure.jpg',
+        'http://user:pass@cdn.smarter.poker/photo.jpg',
         'ftp://cdn.smarter.poker/file.jpg',
         'data:image/svg+xml;utf8,<svg></svg>',
         'data:image/svg+xml;base64,PHN2Zz4=',
