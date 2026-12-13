@@ -3,14 +3,14 @@
  *   1. CommanderLayout.jsx:
  *      - `x-staff-session` attachment on POST /api/commander/staff/verify-pin
  *      - Strict 4-digit PIN enforcement (`maxLength={4}`, `/^\d{4}$/`, `'Enter 4-Digit PIN'`)
- *      - `cmd_verified_pin_` & `commander.card_adj.` sweep on override expiry & endOverride
- *      - Cross-tab logout & override-end synchronization (`BroadcastChannel('commander_auth_sync')`
- *        + `storage` fallback via `commander_auth_sync_event`, private-mode safe, teardown clean)
+ *      - `cmd_verified_pin_`, `commander.card_adj.`, `commander.bulk_time_credit.`, & `pin_unlock_` sweep on override expiry & endOverride
+ *      - Synchronous cross-tab logout & override-end synchronization via `crossTabAuthSync`
+ *        (`BroadcastChannel('commander_auth_sync')` + `storage` fallback via `commander_auth_sync_event`)
  *      - Full hardened `handleLogout` (pin-logout, signOut `{ error }` check,
  *        platform auth + Commander localStorage/sessionStorage purge,
  *        `commander_explicit_logout = '1'`, cross-tab broadcast, IndexedDB & SW cache purge)
  *   2. MemberDetailPanel.jsx:
- *      - 4 to 6-digit numeric PIN compatibility (`maxLength={6}`, `/^\d{4,6}$/`, legacy bcrypt PIN safe)
+ *      - Strictly 4-digit numeric PIN enforcement (`maxLength={4}`, `/^\d{4}$/`)
  *      - Touch-friendly 0-9 numeric keypad + PIN dots synced with hardware keyboard entry (edit save AND ID view unlock)
  *      - `purpose: 'override'` on POST /api/commander/staff/verify-pin
  *      - HTTP >= 500 & 429 handling preserving entered PIN digits & House Title Case copy
@@ -180,10 +180,12 @@ test('CommanderLayout attaches x-staff-session on verify-pin, enforces strict 4-
   assert.match(authSrc, /if \(!\/\^\\d\{4\}\$\/\.test\(normalizedPin\)\) return null;/);
 });
 
-test('CommanderLayout sweeps cmd_verified_pin_ and commander.card_adj. and broadcasts override_ended in both override expiry and endOverride', () => {
+test('CommanderLayout sweeps cmd_verified_pin_, commander.card_adj., commander.bulk_time_credit., and pin_unlock_ and broadcasts override_ended synchronously in both override expiry and endOverride', () => {
   const sweepBlock = extractBraceBlock(layoutSrc, 'const clearOverridePinCaches = () =>');
   assert.match(sweepBlock, /k\.startsWith\('cmd_verified_pin_'\)/);
   assert.match(sweepBlock, /k\.startsWith\('commander\.card_adj\.'\)/);
+  assert.match(sweepBlock, /k\.startsWith\('commander\.bulk_time_credit\.'\)/);
+  assert.match(sweepBlock, /k\.startsWith\('pin_unlock_'\)/);
   assert.match(sweepBlock, /sessionStorage\.removeItem\(k\)/);
 
   const expiryEffectStart = layoutSrc.indexOf('if (!override?.expires_at) return undefined;');
@@ -191,32 +193,41 @@ test('CommanderLayout sweeps cmd_verified_pin_ and commander.card_adj. and broad
   const expiryEffectSlice = layoutSrc.slice(expiryEffectStart, layoutSrc.indexOf('const endOverride = () =>', expiryEffectStart));
   assert.match(expiryEffectSlice, /clearStaffOverride\(\)/);
   assert.match(expiryEffectSlice, /clearOverridePinCaches\(\)/);
-  assert.match(expiryEffectSlice, /broadcastAuthSync\('override_ended'\)/);
+  assert.match(expiryEffectSlice, /broadcastAuthSyncEvent\('override_ended'\)/);
 
   const endOverrideBlock = extractBraceBlock(layoutSrc, 'const endOverride = () =>');
   assert.match(endOverrideBlock, /clearStaffOverride\(\)/);
   assert.match(endOverrideBlock, /clearOverridePinCaches\(\)/);
-  assert.match(endOverrideBlock, /broadcastAuthSync\('override_ended'\)/);
+  assert.match(endOverrideBlock, /broadcastAuthSyncEvent\('override_ended'\)/);
   assert.match(endOverrideBlock, /window\.location\.reload\(\)/);
+  assert.ok(
+    endOverrideBlock.indexOf("broadcastAuthSyncEvent('override_ended')") < endOverrideBlock.indexOf('window.location.reload()'),
+    'broadcastAuthSyncEvent must run synchronously before window.location.reload()',
+  );
 
   // Execute the extracted clearOverridePinCaches function against mock sessionStorage
   const mockSessionStorage = createStorageMock({
     cmd_verified_pin_venue_1: '{"pin":"cached"}',
     'commander.card_adj.member_42': '{"mgr":"cached"}',
+    'commander.bulk_time_credit.batch_7': '{"key":"idemp"}',
+    'pin_unlock_/commander/settings': 'true',
     unrelated_ui_pref: 'keep',
   });
   const runSweep = new Function('sessionStorage', `${sweepBlock}; clearOverridePinCaches();`);
   runSweep(mockSessionStorage);
   assert.equal(mockSessionStorage.getItem('cmd_verified_pin_venue_1'), null);
   assert.equal(mockSessionStorage.getItem('commander.card_adj.member_42'), null);
+  assert.equal(mockSessionStorage.getItem('commander.bulk_time_credit.batch_7'), null);
+  assert.equal(mockSessionStorage.getItem('pin_unlock_/commander/settings'), null);
   assert.equal(mockSessionStorage.getItem('unrelated_ui_pref'), 'keep');
 });
 
-test('CommanderLayout cross-tab auth sync broadcasts & handles logout and override_ended via BroadcastChannel + storage fallback with clean teardown', () => {
-  assert.match(layoutSrc, /const AUTH_SYNC_CHANNEL = 'commander_auth_sync';/);
-  assert.match(layoutSrc, /const AUTH_SYNC_STORAGE_KEY = 'commander_auth_sync_event';/);
+test('CommanderLayout cross-tab auth sync wires subscribeAuthSyncEvents for full logout sweep and override_ended with hasOverrideOrCachedPins', () => {
+  assert.match(
+    layoutSrc,
+    /import \{ broadcastAuthSyncEvent, subscribeAuthSyncEvents \} from '\.\.\/\.\.\/\.\.\/lib\/commander\/crossTabAuthSync';/,
+  );
 
-  const broadcastBlock = extractBraceBlock(layoutSrc, 'const broadcastAuthSync = (type) =>');
   const syncEffectAnchor = '// Cross-tab logout & override-end synchronization';
   const syncEffectStart = layoutSrc.indexOf(syncEffectAnchor);
   assert.ok(syncEffectStart > -1, 'cross-tab auth sync effect must exist');
@@ -224,140 +235,119 @@ test('CommanderLayout cross-tab auth sync broadcasts & handles logout and overri
   assert.doesNotMatch(syncEffectBlock, /[\u2014\u2013]/, 'auth sync effect must have zero em/en dashes');
   assert.doesNotMatch(syncEffectBlock, /\p{Extended_Pictographic}/u, 'auth sync effect must have zero emoji');
 
-  // 1. Test broadcastAuthSync via active BroadcastChannel + localStorage signal key
-  const posted = [];
-  const localStore = createStorageMock();
-  const mockChannel = { postMessage: (msg) => posted.push(msg), close: () => {} };
-  const runBroadcast = new Function(
-    'AUTH_SYNC_CHANNEL', 'AUTH_SYNC_STORAGE_KEY', 'authSyncChannelRef', 'BroadcastChannel', 'localStorage',
-    `${broadcastBlock}; broadcastAuthSync('logout'); broadcastAuthSync('override_ended'); broadcastAuthSync('ignored');`,
-  );
-  runBroadcast('commander_auth_sync', 'commander_auth_sync_event', { current: mockChannel }, undefined, localStore);
-  assert.equal(posted.length, 2);
-  assert.equal(posted[0].type, 'logout');
-  assert.equal(typeof posted[0].ts, 'number');
-  assert.equal(posted[1].type, 'override_ended');
-  const storedPayload = JSON.parse(localStore.getItem('commander_auth_sync_event'));
-  assert.equal(storedPayload.type, 'override_ended');
-  assert.equal(typeof storedPayload.ts, 'number');
+  const sweepBlock = extractBraceBlock(layoutSrc, 'const clearOverridePinCaches = () =>');
+  const hasPinsBlock = extractBraceBlock(layoutSrc, 'const hasOverrideOrCachedPins = () =>');
+  const clearAllBlock = extractBraceBlock(layoutSrc, 'const clearClientAuthAndSessionStorage = () =>');
 
-  // 2. Test private-mode resilience when both BroadcastChannel and localStorage throw
-  const throwingStorage = { setItem: () => { throw new Error('QuotaExceededError'); } };
-  class ThrowingBroadcastChannel {
-    constructor() { throw new Error('SecurityError'); }
-  }
-  assert.doesNotThrow(() => {
-    runBroadcast('commander_auth_sync', 'commander_auth_sync_event', { current: null }, ThrowingBroadcastChannel, throwingStorage);
-  });
-
-  // 3. Test cross-tab receiver effect (BroadcastChannel + storage fallback + deduplication + teardown)
-  const mountSyncEffect = (opts = {}) => {
-    let cleanupFn = null;
-    const channels = [];
-    const storageListeners = new Set();
+  const mountSyncEffect = (initialSession = {}, initialLocal = {}) => {
+    let subscriber = null;
+    let unsubscribed = 0;
     let overrideClears = 0;
     let overrideVal = { session: { role: 'manager' } };
     let staffVal = { id: 's1', role: 'floor' };
     let reloadCount = 0;
+    const localStore = createStorageMock({
+      'smarter-poker-auth': '{"access_token":"secret"}',
+      'sb-projref-auth-token': '{"access_token":"sb"}',
+      commander_staff: '{"role":"floor"}',
+      commander_active_venue_id: 'venue-1',
+      unrelated_theme_pref: 'dark',
+      ...initialLocal,
+    });
     const sessionStore = createStorageMock({
       cmd_verified_pin_v1: '{"ok":true}',
       'commander.card_adj.m1': '{"ok":true}',
+      'commander.bulk_time_credit.b1': '{"ok":true}',
       'pin_unlock_/commander/settings': 'true',
+      cmd_cage_bank_1: 'cached',
+      'commander.prepaid.1': 'cached',
+      'commander.membership.1': 'cached',
+      commander_op_key_1: 'cached',
+      commander_director_1: 'cached',
+      commander_ticket_1: 'cached',
+      commander_accounts_v2_cache: '[{"venue_id":1}]',
       unrelated_pref: 'keep',
+      ...initialSession,
     });
     const mockWindow = {
       location: {
         href: '/commander/settings',
         reload: () => { reloadCount += 1; },
       },
-      addEventListener: (evt, fn) => { if (evt === 'storage') storageListeners.add(fn); },
-      removeEventListener: (evt, fn) => { if (evt === 'storage') storageListeners.delete(fn); },
     };
-    class MockBroadcastChannel {
-      constructor(name) {
-        if (opts.throwOnBc) throw new Error('BroadcastChannel disabled');
-        this.name = name;
-        this.onmessage = null;
-        this.closed = false;
-        channels.push(this);
-      }
-      postMessage() {}
-      close() { this.closed = true; }
-    }
-    const sweepBlock = extractBraceBlock(layoutSrc, 'const clearOverridePinCaches = () =>');
-    const authSyncChannelRef = { current: null };
-    const handledAuthSyncRef = { current: new Set() };
     const signingOutRef = { current: false };
     const overrideReloadingRef = { current: false };
+    const subscribeAuthSyncEvents = (fn) => {
+      subscriber = fn;
+      return () => { unsubscribed += 1; };
+    };
     const effectBody = syncEffectBlock.replace(/^useEffect\(/, '');
     const runner = new Function(
-      'AUTH_SYNC_CHANNEL', 'AUTH_SYNC_STORAGE_KEY', 'authSyncChannelRef', 'handledAuthSyncRef',
-      'signingOutRef', 'overrideReloadingRef', 'clearStaffOverride', 'sessionStorage',
-      'setOverride', 'setStaff', 'window', 'BroadcastChannel',
-      `${sweepBlock}; const runEffect = ${effectBody}; return runEffect();`,
+      'subscribeAuthSyncEvents', 'signingOutRef', 'overrideReloadingRef', 'clearStaffOverride',
+      'localStorage', 'sessionStorage', 'setOverride', 'setStaff', 'window', 'console',
+      `${sweepBlock}; ${hasPinsBlock}; ${clearAllBlock}; const runEffect = ${effectBody}; return runEffect();`,
     );
-    cleanupFn = runner(
-      'commander_auth_sync', 'commander_auth_sync_event', authSyncChannelRef, handledAuthSyncRef,
-      signingOutRef, overrideReloadingRef, () => { overrideClears += 1; }, sessionStore,
-      (v) => { overrideVal = v; }, (v) => { staffVal = v; }, mockWindow, MockBroadcastChannel,
+    const cleanup = runner(
+      subscribeAuthSyncEvents, signingOutRef, overrideReloadingRef, () => { overrideClears += 1; },
+      localStore, sessionStore, (v) => { overrideVal = v; }, (v) => { staffVal = v; }, mockWindow, { warn: () => {} },
     );
     return {
-      cleanup: cleanupFn,
-      channels,
-      storageListeners,
+      cleanup,
+      emit: (evt) => subscriber?.(evt),
+      localStore,
       sessionStore,
       mockWindow,
-      authSyncChannelRef,
-      getState: () => ({ overrideClears, overrideVal, staffVal, reloadCount }),
+      getState: () => ({ overrideClears, overrideVal, staffVal, reloadCount, unsubscribed }),
     };
   };
 
-  // 3a. Receiving logout via BroadcastChannel clears caches & redirects; duplicate storage event is ignored
+  // 1. Receiving cross-tab logout clears ALL sensitive session prefixes, auth storage keys, and redirects once
   const tabLogout = mountSyncEffect();
-  assert.equal(tabLogout.channels.length, 1);
-  assert.equal(tabLogout.channels[0].name, 'commander_auth_sync');
-  assert.equal(tabLogout.storageListeners.size, 1);
-  const logoutTs = 1797180000001;
-  tabLogout.channels[0].onmessage({ data: { type: 'logout', ts: logoutTs } });
-  // Duplicate delivery via storage fallback for same event must be deduplicated
-  for (const fn of tabLogout.storageListeners) {
-    fn({ key: 'commander_auth_sync_event', newValue: JSON.stringify({ type: 'logout', ts: logoutTs }) });
-  }
+  tabLogout.emit({ type: 'logout', ts: 1797180000001, eventId: 'tab-a:1:1', sender: 'tab-a' });
+  tabLogout.emit({ type: 'logout', ts: 1797180000002, eventId: 'tab-a:2:2', sender: 'tab-a' });
   assert.equal(tabLogout.getState().overrideClears, 1);
   assert.equal(tabLogout.getState().overrideVal, null);
   assert.equal(tabLogout.getState().staffVal, null);
-  assert.equal(tabLogout.sessionStore.getItem('cmd_verified_pin_v1'), null);
-  assert.equal(tabLogout.sessionStore.getItem('commander.card_adj.m1'), null);
-  assert.equal(tabLogout.sessionStore.getItem('pin_unlock_/commander/settings'), null);
+  assert.equal(tabLogout.localStore.getItem('smarter-poker-auth'), null);
+  assert.equal(tabLogout.localStore.getItem('sb-projref-auth-token'), null);
+  assert.equal(tabLogout.localStore.getItem('commander_staff'), null);
+  assert.equal(tabLogout.localStore.getItem('commander_active_venue_id'), null);
+  assert.equal(tabLogout.localStore.getItem('unrelated_theme_pref'), 'dark');
+  for (const k of [
+    'cmd_verified_pin_v1',
+    'commander.card_adj.m1',
+    'commander.bulk_time_credit.b1',
+    'pin_unlock_/commander/settings',
+    'cmd_cage_bank_1',
+    'commander.prepaid.1',
+    'commander.membership.1',
+    'commander_op_key_1',
+    'commander_director_1',
+    'commander_ticket_1',
+    'commander_accounts_v2_cache',
+  ]) {
+    assert.equal(tabLogout.sessionStore.getItem(k), null, `cross-tab logout must remove ${k}`);
+  }
   assert.equal(tabLogout.sessionStore.getItem('commander_explicit_logout'), '1');
   assert.equal(tabLogout.sessionStore.getItem('unrelated_pref'), 'keep');
   assert.equal(tabLogout.mockWindow.location.href, '/commander/login');
   tabLogout.cleanup();
-  assert.equal(tabLogout.storageListeners.size, 0);
-  assert.equal(tabLogout.channels[0].closed, true);
-  assert.equal(tabLogout.channels[0].onmessage, null);
-  assert.equal(tabLogout.authSyncChannelRef.current, null);
+  assert.equal(tabLogout.getState().unsubscribed, 1);
 
-  // 3b. Receiving override_ended via storage fallback (when BroadcastChannel is unavailable) clears caches & reloads once
-  const tabOverride = mountSyncEffect({ throwOnBc: true });
-  assert.equal(tabOverride.channels.length, 0);
-  assert.equal(tabOverride.storageListeners.size, 1);
-  const ovTs = 1797180000002;
-  for (const fn of tabOverride.storageListeners) {
-    fn({ key: 'unrelated_key', newValue: JSON.stringify({ type: 'override_ended', ts: ovTs }) });
-    fn({ key: 'commander_auth_sync_event', newValue: '{malformed-json' });
-    fn({ key: 'commander_auth_sync_event', newValue: JSON.stringify({ type: 'override_ended', ts: ovTs }) });
-    fn({ key: 'commander_auth_sync_event', newValue: JSON.stringify({ type: 'override_ended', ts: ovTs }) });
-  }
+  // 2. Receiving cross-tab override_ended when pin_unlock_ or cached PINs exist clears caches & reloads once
+  const tabOverride = mountSyncEffect();
+  tabOverride.emit({ type: 'override_ended', ts: 1797180000003, eventId: 'tab-a:3:3', sender: 'tab-a' });
+  tabOverride.emit({ type: 'override_ended', ts: 1797180000004, eventId: 'tab-a:4:4', sender: 'tab-a' });
   assert.equal(tabOverride.getState().overrideClears, 1);
   assert.equal(tabOverride.getState().overrideVal, null);
   assert.equal(tabOverride.getState().reloadCount, 1);
   assert.equal(tabOverride.sessionStore.getItem('cmd_verified_pin_v1'), null);
   assert.equal(tabOverride.sessionStore.getItem('commander.card_adj.m1'), null);
+  assert.equal(tabOverride.sessionStore.getItem('commander.bulk_time_credit.b1'), null);
   assert.equal(tabOverride.sessionStore.getItem('pin_unlock_/commander/settings'), null);
   assert.equal(tabOverride.sessionStore.getItem('unrelated_pref'), 'keep');
   tabOverride.cleanup();
-  assert.equal(tabOverride.storageListeners.size, 0);
+  assert.equal(tabOverride.getState().unsubscribed, 1);
 });
 
 test('CommanderLayout handleLogout enforces server pin-logout, signOut error read, full token/session sweep, explicit logout flag, and cache purge', async () => {
@@ -365,23 +355,28 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
   assert.match(layoutSrc, /const signingOutRef = useRef\(false\);/);
   assert.doesNotMatch(layoutSrc, /window\.open\s*\(/);
 
+  const sweepBlock = extractBraceBlock(layoutSrc, 'const clearOverridePinCaches = () =>');
+  const clearAllBlock = extractBraceBlock(layoutSrc, 'const clearClientAuthAndSessionStorage = () =>');
   const logoutBlock = extractBraceBlock(layoutSrc, 'const handleLogout = async () =>');
   assert.doesNotMatch(logoutBlock, /[\u2014\u2013]/, 'handleLogout must contain zero em/en dashes');
   assert.doesNotMatch(logoutBlock, /\p{Extended_Pictographic}/u, 'handleLogout must contain zero emoji');
+  assert.doesNotMatch(clearAllBlock, /[\u2014\u2013]/, 'clearClientAuthAndSessionStorage must contain zero em/en dashes');
+  assert.doesNotMatch(clearAllBlock, /\p{Extended_Pictographic}/u, 'clearClientAuthAndSessionStorage must contain zero emoji');
 
   assert.match(logoutBlock, /fetch\('\/api\/commander\/admin\/pin-logout'/);
   assert.match(logoutBlock, /credentials:\s*'include'/);
   assert.match(logoutBlock, /keepalive:\s*true/);
   assert.match(logoutBlock, /const \{ error \} = \(await supabase\?\.auth\?\.signOut\(\)\) \|\| \{\}/);
-  assert.match(logoutBlock, /localStorage\.removeItem\('smarter-poker-auth'\)/);
-  assert.match(logoutBlock, /localStorage\.removeItem\('smarter-poker-auth-backup'\)/);
-  assert.match(logoutBlock, /k\.startsWith\('sb-'\) && k\.endsWith\('-auth-token'\)/);
-  assert.match(logoutBlock, /'commander_active_venue_id'/);
+  assert.match(clearAllBlock, /localStorage\.removeItem\('smarter-poker-auth'\)/);
+  assert.match(clearAllBlock, /localStorage\.removeItem\('smarter-poker-auth-backup'\)/);
+  assert.match(clearAllBlock, /k\.startsWith\('sb-'\) && k\.endsWith\('-auth-token'\)/);
+  assert.match(clearAllBlock, /'commander_active_venue_id'/);
 
   const requiredSessionPrefixes = [
     'pin_unlock_',
     'cmd_verified_pin_',
     'commander.card_adj.',
+    'commander.bulk_time_credit.',
     'commander.prepaid.',
     'commander.membership.',
     'cmd_cage_bank_',
@@ -391,12 +386,13 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
     'commander_ticket_',
   ];
   for (const prefix of requiredSessionPrefixes) {
-    assert.ok(logoutBlock.includes(`'${prefix}'`), `handleLogout must sweep sessionStorage prefix ${prefix}`);
+    assert.ok(clearAllBlock.includes(`'${prefix}'`), `clearClientAuthAndSessionStorage must sweep sessionStorage prefix ${prefix}`);
   }
-  assert.ok(logoutBlock.includes("'commander_staff_override'"), 'handleLogout must clear commander_staff_override');
-  assert.ok(logoutBlock.includes("'commander_accounts_v2_cache'"), 'handleLogout must clear commander_accounts_v2_cache');
-  assert.match(logoutBlock, /sessionStorage\.setItem\('commander_explicit_logout',\s*'1'\)/);
-  assert.match(logoutBlock, /broadcastAuthSync\('logout'\)/);
+  assert.ok(clearAllBlock.includes("'commander_staff_override'"), 'clearClientAuthAndSessionStorage must clear commander_staff_override');
+  assert.ok(clearAllBlock.includes("'commander_accounts_v2_cache'"), 'clearClientAuthAndSessionStorage must clear commander_accounts_v2_cache');
+  assert.match(clearAllBlock, /sessionStorage\.setItem\('commander_explicit_logout',\s*'1'\)/);
+  assert.match(logoutBlock, /clearClientAuthAndSessionStorage\(\)/);
+  assert.match(logoutBlock, /broadcastAuthSyncEvent\('logout'\)/);
   assert.match(logoutBlock, /deleteDatabase\('commander_offline_v1'\)/);
   assert.match(logoutBlock, /COMMANDER_PURGE_CACHES/);
 
@@ -414,6 +410,7 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
     'pin_unlock_/commander/settings': 'true',
     cmd_verified_pin_99: 'cached',
     'commander.card_adj.1': 'cached',
+    'commander.bulk_time_credit.1': 'cached',
     'commander.prepaid.1': 'cached',
     'commander.membership.1': 'cached',
     cmd_cage_bank_1: 'cached',
@@ -431,6 +428,8 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
   const deletedCaches = [];
   const swMessages = [];
   const warnings = [];
+  const broadcasts = [];
+  let overrideClears = 0;
   const mockWindow = {
     location: { href: '/commander/settings' },
     indexedDB: {
@@ -462,17 +461,15 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
     return { ok: true };
   };
   const mockConsole = { warn: (...args) => warnings.push(args) };
-  const broadcastBlock = extractBraceBlock(layoutSrc, 'const broadcastAuthSync = (type) =>');
-  const bcMessages = [];
-  const authSyncChannelRef = { current: { postMessage: (msg) => bcMessages.push(msg), close: () => {} } };
 
   const runner = new Function(
-    'AUTH_SYNC_CHANNEL', 'AUTH_SYNC_STORAGE_KEY', 'authSyncChannelRef', 'BroadcastChannel',
+    'clearStaffOverride', 'broadcastAuthSyncEvent',
     'signingOutRef', 'fetch', 'supabase', 'localStorage', 'sessionStorage', 'window', 'navigator', 'console',
-    `return (async () => { ${broadcastBlock}; ${logoutBlock}; await handleLogout(); await handleLogout(); })();`,
+    `return (async () => { ${sweepBlock}; ${clearAllBlock}; ${logoutBlock}; await handleLogout(); await handleLogout(); })();`,
   );
   await runner(
-    'commander_auth_sync', 'commander_auth_sync_event', authSyncChannelRef, undefined,
+    () => { overrideClears += 1; },
+    (type) => { broadcasts.push(type); },
     signingOutRef, mockFetch, mockSupabase, localStore, sessionStore, mockWindow, mockNavigator, mockConsole,
   );
 
@@ -482,6 +479,7 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
   assert.equal(fetchCalls[0].opts.method, 'POST');
   assert.equal(fetchCalls[0].opts.credentials, 'include');
   assert.equal(fetchCalls[0].opts.keepalive, true);
+  assert.equal(overrideClears, 1);
 
   // signOut { error } was observed and logged
   assert.ok(warnings.some((args) => String(args[0]).includes('signOut reported')));
@@ -500,6 +498,7 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
     'pin_unlock_/commander/settings',
     'cmd_verified_pin_99',
     'commander.card_adj.1',
+    'commander.bulk_time_credit.1',
     'commander.prepaid.1',
     'commander.membership.1',
     'cmd_cage_bank_1',
@@ -515,13 +514,8 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
   assert.equal(sessionStore.getItem('commander_explicit_logout'), '1');
   assert.equal(sessionStore.getItem('unrelated_session_key'), 'keep');
 
-  // Cross-tab logout broadcast fired on both BroadcastChannel and localStorage fallback
-  assert.equal(bcMessages.length, 1);
-  assert.equal(bcMessages[0].type, 'logout');
-  assert.equal(typeof bcMessages[0].ts, 'number');
-  const syncEvent = JSON.parse(localStore.getItem('commander_auth_sync_event'));
-  assert.equal(syncEvent.type, 'logout');
-  assert.equal(typeof syncEvent.ts, 'number');
+  // Cross-tab logout broadcast fired synchronously
+  assert.deepEqual(broadcasts, ['logout']);
 
   // IndexedDB, Cache Storage, Service Worker, and redirect all ran
   assert.deepEqual(deletedDbs, ['commander_offline_v1']);

@@ -12,7 +12,7 @@ assert.ok(selection, 'the optional renderer and existing header share one exclus
 const selectHeader = new Function('renderGlobalHeader', 'profileAvatar', 'setMenuOpen', 'defaultHeader', `return (${selection[1]} : defaultHeader);`);
 
 test('existing callers keep the default header without supplying a renderer', () => {
-  assert.match(source, /export default function CommanderLayout\(\{ children, title, renderGlobalHeader \}\)/);
+  assert.match(source, /export default function CommanderLayout\(\{\s*children,\s*title,\s*renderGlobalHeader\b/);
   const defaultHeader = { type: 'existing-header' };
   for (const absent of [undefined, null, false]) {
     assert.equal(selectHeader(absent, '/avatar.png', () => assert.fail('menu opened during render'), defaultHeader), defaultHeader);
