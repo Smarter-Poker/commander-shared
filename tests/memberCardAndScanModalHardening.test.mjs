@@ -24,6 +24,8 @@ function loadMemberCardHelpers() {
             resolveCardPortraitUrl,
             resolveMemberDisplayName,
             resolveEffectiveCardTheme,
+            resolveEarnedTierLabel,
+            sanitizeEarnedTierColor,
             buildPrintableMemberCardHtml,
         };
     `);
@@ -403,4 +405,80 @@ test('ScanMemberModal executeMemberScanLookup invokes onOfflineLookup on network
     assert.match(scanSrc, /const \[offlineVerified, setOfflineVerified\] = useState\(false\);/);
     assert.match(scanSrc, /data-testid="scan-offline-verified-badge"/);
     assert.match(scanSrc, /Offline Verified/);
+});
+
+test('MemberCard renders optional earned_tier_label and sanitized earned_tier_color without changing by_tier or displayTier', () => {
+    const {
+        resolveEarnedTierLabel,
+        sanitizeEarnedTierColor,
+        resolveEffectiveCardTheme,
+        buildPrintableMemberCardHtml,
+    } = loadMemberCardHelpers();
+
+    // Label normalization & deduplication against base membership_tier
+    assert.equal(resolveEarnedTierLabel({ membership_tier: 'monthly', earned_tier_label: '  High Roller  ' }), 'High Roller');
+    assert.equal(resolveEarnedTierLabel({ membership_tier: 'monthly', earned_tier_label: 'Black\nCard\tVIP' }), 'Black Card VIP');
+    assert.equal(resolveEarnedTierLabel({ membership_tier: 'vip', earned_tier_label: 'VIP' }), '');
+    assert.equal(resolveEarnedTierLabel({ membership_tier: 'monthly' }), '');
+    assert.equal(resolveEarnedTierLabel({ membership_tier: 'monthly', earned_tier_label: 'Silver' }, 'Diamond'), 'Diamond');
+
+    // Color sanitization blocks CSS/HTML injection and non-hex values
+    assert.equal(sanitizeEarnedTierColor('#1054AE'), '#1054AE');
+    assert.equal(sanitizeEarnedTierColor('#fff'), '#fff');
+    assert.equal(sanitizeEarnedTierColor('#1054AE; background:url(x)'), '');
+    assert.equal(sanitizeEarnedTierColor('rgb(16,84,174)'), '');
+    assert.equal(sanitizeEarnedTierColor('red'), '');
+    assert.equal(sanitizeEarnedTierColor(''), '');
+
+    // by_tier continues keying exclusively off membership_tier / role
+    assert.equal(
+        resolveEffectiveCardTheme({ membership_tier: 'monthly', earned_tier_label: 'VIP', earned_tier_color: '#1054AE' }, 'by_tier'),
+        'light',
+    );
+
+    const qrUrl = 'data:image/png;base64,iVBORw0KGgo=';
+    const member = {
+        first_name: 'Maya',
+        last_name: 'Chen',
+        member_number: 'CLB-5510',
+        qr_code: 'CMD-1996-aabbccdd',
+        membership_tier: 'monthly',
+        earned_tier_label: 'Apex <VIP>',
+        earned_tier_color: '#1054AE',
+    };
+
+    // 80mm thermal keeps monochrome contrast and escapes earned tier HTML
+    const thermalHtml = buildPrintableMemberCardHtml(member, 'Club Commander', qrUrl, { format: '80mm', theme: 'light' });
+    assert.match(thermalHtml, /<div class="earned-tier">APEX &lt;VIP&gt;<\/div>/);
+    assert.match(thermalHtml, /class="flank-right flank-right--stacked"/);
+    assert.doesNotMatch(thermalHtml, /box-shadow:\s*inset 0 0 0 1\.1mm #1054AE/);
+
+    // CR80 color stock applies sanitized accent ring & border color
+    const cr80Html = buildPrintableMemberCardHtml(member, 'Club Commander', qrUrl, { format: 'cr80', theme: 'light' });
+    assert.match(cr80Html, /<div class="earned-tier">APEX &lt;VIP&gt;<\/div>/);
+    assert.match(cr80Html, /box-shadow:\s*inset 0 0 0 1\.1mm #1054AE;/);
+    assert.match(cr80Html, /print-color-adjust:\s*exact !important;/);
+
+    // Unsafe earned_tier_color is dropped from CR80 output
+    const unsafeCr80 = buildPrintableMemberCardHtml(
+        { ...member, earned_tier_color: '#1054AE;} body{display:none' },
+        'Club Commander',
+        qrUrl,
+        { format: 'cr80', theme: 'light' },
+    );
+    assert.doesNotMatch(unsafeCr80, /display:none/);
+
+    // No earned-tier div when member has no earned tier or matches membership_tier
+    const plainHtml = buildPrintableMemberCardHtml(
+        { ...member, earned_tier_label: '' },
+        'Club Commander',
+        qrUrl,
+        { format: '80mm', theme: 'light' },
+    );
+    assert.doesNotMatch(plainHtml, /<div class="earned-tier">/);
+
+    // React preview source wiring checks
+    assert.match(cardSrc, /data-testid="member-card-earned-tier"/);
+    assert.match(cardSrc, /data-earned-tier=\{resolvedEarnedTierLabel \|\| undefined\}/);
+    assert.match(cardSrc, /earnedTierLabel,\s*\n\s*earnedTierColor,/);
 });
