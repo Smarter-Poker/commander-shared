@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import {
   THEME_STORAGE_KEY,
   THEME_COOKIE_NAME,
+  THEME_COOKIE_RESET_VALUE,
   VENUE_THEME_CACHE_KEY,
   HIGH_CONTRAST_STORAGE_KEY,
   NIGHT_DIM_STORAGE_KEY,
@@ -18,6 +19,7 @@ import {
   describeAutoScheduleStatus,
   classifyThemeRoute,
   resolveEffectiveTheme,
+  applyThemeToDocument,
   readStoredThemeMode,
   hasExplicitThemeOverride,
   writeStoredThemeMode,
@@ -88,6 +90,7 @@ test('classifies TV, kiosk, public player, and staff routes accurately', () => {
   assert.equal(classifyThemeRoute('/commander/kiosk'), 'kiosk');
   assert.equal(classifyThemeRoute('/commander/check-in/123'), 'public');
   assert.equal(classifyThemeRoute('/commander/waitlist/status/42'), 'public');
+  assert.equal(classifyThemeRoute('/commander/verify-receipt'), 'public');
   assert.equal(classifyThemeRoute('/commander/dashboard'), 'staff');
   assert.equal(classifyThemeRoute('/commander/members'), 'staff');
 });
@@ -116,10 +119,19 @@ test('builds syntactically valid zero-FOUC boot script using World Hub storage +
   assert.doesNotThrow(() => new Function(script));
   assert.ok(script.includes(THEME_STORAGE_KEY));
   assert.ok(script.includes(THEME_COOKIE_NAME));
+  assert.ok(script.includes(THEME_COOKIE_RESET_VALUE));
   assert.ok(script.includes(TV_THEME_OVERRIDE_KEY));
+  assert.ok(script.includes(HIGH_CONTRAST_STORAGE_KEY));
   assert.ok(script.includes(NIGHT_DIM_STORAGE_KEY));
+  assert.ok(script.includes('/commander/verify-receipt'));
   assert.ok(script.includes(THEME_META_COLORS.light));
   assert.ok(script.includes(THEME_META_COLORS.dark));
+});
+
+test('ThemeModeToggle refreshes cross-subdomain state on tab focus and visibilitychange', () => {
+  const toggleSrc = fs.readFileSync(new URL('../src/components/commander/shared/ThemeModeToggle.jsx', import.meta.url), 'utf8');
+  assert.match(toggleSrc, /addEventListener\('focus'/);
+  assert.match(toggleSrc, /addEventListener\('visibilitychange'/);
 });
 
 test('CommanderLayout, ConnectionPill, and ErrorBoundary wire theme-safe tokens', () => {
@@ -177,7 +189,15 @@ test('cookie precedence, clearStoredThemeOverride, highContrast, nightDim, tvDev
     assert.equal(readStoredThemeMode(), null);
     assert.equal(hasExplicitThemeOverride(), false);
     assert.equal(store.has(THEME_STORAGE_KEY), false);
-    assert.ok(cookieWrites.some((c) => c.includes('Max-Age=0') && c.includes('Domain=.smarter.poker')));
+    assert.ok(
+      cookieWrites.some((c) => c.includes(`${THEME_COOKIE_NAME}=${THEME_COOKIE_RESET_VALUE}`) && c.includes('Domain=.smarter.poker')),
+      'clearStoredThemeOverride must write cross-subdomain reset sentinel so sibling subdomains purge stale localStorage'
+    );
+
+    // Simulate sibling subdomain still having stale localStorage='light' while reset sentinel cookie is present
+    store.set(THEME_STORAGE_KEY, 'light');
+    assert.equal(readStoredThemeMode(), null);
+    assert.equal(store.has(THEME_STORAGE_KEY), false, 'sp_theme=reset sentinel must purge stale localStorage');
 
     writeStoredThemeMode('light');
     assert.equal(readStoredThemeMode(), 'light');
@@ -193,6 +213,11 @@ test('cookie precedence, clearStoredThemeOverride, highContrast, nightDim, tvDev
     assert.equal(readNightDim(), true);
     assert.equal(store.get(NIGHT_DIM_STORAGE_KEY), '1');
 
+    // High-contrast suppresses nightDim in applyThemeToDocument and diagnostics
+    applyThemeToDocument('dark', 'dark', { highContrast: true, nightDim: true });
+    assert.equal(root.dataset.sdContrast, 'high');
+    assert.equal(root.dataset.sdNightDim, undefined);
+
     assert.equal(readTvThemeOverride(), null);
     writeTvThemeOverride('light');
     assert.equal(readTvThemeOverride(), 'light');
@@ -203,8 +228,13 @@ test('cookie precedence, clearStoredThemeOverride, highContrast, nightDim, tvDev
     assert.equal(diag.storedOverride, 'light');
     assert.equal(diag.hasExplicitOverride, true);
     assert.equal(diag.highContrast, true);
-    assert.equal(diag.nightDim, true);
+    assert.equal(diag.nightDim, false, 'highContrast suppresses nightDim in diagnostics');
     assert.equal(diag.routeKind, 'staff');
+
+    writeHighContrast(false);
+    applyThemeToDocument('dark', 'dark', { highContrast: false, nightDim: true });
+    assert.equal(root.dataset.sdNightDim, 'true');
+    assert.equal(getThemeDiagnosticsSnapshot('/commander/dashboard').nightDim, true);
   } finally {
     globalThis.document = prevDoc;
     globalThis.localStorage = prevLS;
@@ -248,6 +278,7 @@ test('buildThemeBootScript matches resolveEffectiveTheme 100% across routes, coo
     lsTheme = null,
     venue = null,
     tvOverride = null,
+    highContrast = false,
     nightDim = false,
     osPrefersLight = false,
     nowIso = '2026-06-15T17:00:00Z',
@@ -256,10 +287,12 @@ test('buildThemeBootScript matches resolveEffectiveTheme 100% across routes, coo
     if (lsTheme !== null) store.set(THEME_STORAGE_KEY, lsTheme);
     if (venue !== null) store.set(VENUE_THEME_CACHE_KEY, JSON.stringify(venue));
     if (tvOverride !== null) store.set(TV_THEME_OVERRIDE_KEY, tvOverride);
+    if (highContrast) store.set(HIGH_CONTRAST_STORAGE_KEY, '1');
     if (nightDim) store.set(NIGHT_DIM_STORAGE_KEY, '1');
     const root = { dataset: {}, style: {} };
     const meta = { content: '#040D18', setAttribute(k, v) { if (k === 'content') this.content = v; } };
     let cookieVal = cookie;
+    const cookieWrites = [];
     let replacedUrl = null;
     const FixedDate = class extends Date {
       constructor(...args) { super(...(args.length ? args : [nowIso])); }
@@ -272,7 +305,11 @@ test('buildThemeBootScript matches resolveEffectiveTheme 100% across routes, coo
       history: { replaceState: (_s, _t, u) => { replacedUrl = u; } },
       document: {
         get cookie() { return cookieVal; },
-        set cookie(v) { if (v.includes('Max-Age=0')) cookieVal = ''; },
+        set cookie(v) {
+          cookieWrites.push(v);
+          if (v.includes('Max-Age=0')) cookieVal = '';
+          else cookieVal = v.split(';')[0];
+        },
         documentElement: root,
         querySelector: () => meta,
       },
@@ -289,9 +326,11 @@ test('buildThemeBootScript matches resolveEffectiveTheme 100% across routes, coo
     return {
       sdTheme: root.dataset.sdTheme,
       sdThemeMode: root.dataset.sdThemeMode,
+      sdContrast: root.dataset.sdContrast || null,
       sdNightDim: root.dataset.sdNightDim || null,
       meta: meta.content,
       lsAfter: store.has(THEME_STORAGE_KEY) ? store.get(THEME_STORAGE_KEY) : null,
+      cookieWrites,
       replacedUrl,
     };
   }
@@ -306,7 +345,7 @@ test('buildThemeBootScript matches resolveEffectiveTheme 100% across routes, coo
     time_zone: 'America/Chicago',
   };
 
-  // ?theme=reset clears cookie & localStorage, strips query param, and falls back to venue default
+  // ?theme=reset writes sp_theme=reset sentinel, clears localStorage, strips query param, and falls back to venue default
   const resetRes = runBoot({
     pathname: '/commander/dashboard',
     search: '?theme=reset&tab=floor',
@@ -317,8 +356,36 @@ test('buildThemeBootScript matches resolveEffectiveTheme 100% across routes, coo
   assert.equal(resetRes.sdTheme, 'dark');
   assert.equal(resetRes.lsAfter, null);
   assert.equal(resetRes.replacedUrl, '/commander/dashboard?tab=floor');
+  assert.ok(
+    resetRes.cookieWrites.some((c) => c.includes(`${THEME_COOKIE_NAME}=${THEME_COOKIE_RESET_VALUE}`) && c.includes('Domain=.smarter.poker')),
+    'boot script ?theme=reset must write cross-subdomain sentinel cookie'
+  );
 
-  // Night dim activates ONLY in dark mode, never in light mode
+  // Incoming sp_theme=reset sentinel cookie from sibling subdomain purges stale localStorage
+  const sentinelPurge = runBoot({
+    pathname: '/commander/dashboard',
+    cookie: `${THEME_COOKIE_NAME}=${THEME_COOKIE_RESET_VALUE}`,
+    lsTheme: 'light',
+    venue: { default_theme: 'dark' },
+  });
+  assert.equal(sentinelPurge.sdTheme, 'dark');
+  assert.equal(sentinelPurge.lsAfter, null);
+
+  // Pre-paint high-contrast boot & suppression of night_dim when highContrast is active
+  const hcLight = runBoot({ pathname: '/commander/dashboard', lsTheme: 'light', highContrast: true });
+  assert.equal(hcLight.sdTheme, 'light');
+  assert.equal(hcLight.sdContrast, 'high');
+  assert.equal(hcLight.sdNightDim, null);
+  const hcBeatsDim = runBoot({ pathname: '/commander/dashboard', lsTheme: 'dark', highContrast: true, nightDim: true });
+  assert.equal(hcBeatsDim.sdTheme, 'dark');
+  assert.equal(hcBeatsDim.sdContrast, 'high');
+  assert.equal(hcBeatsDim.sdNightDim, null);
+
+  // /commander/verify-receipt is natively classified as public (honors OS light preference)
+  const verifyPublic = runBoot({ pathname: '/commander/verify-receipt', osPrefersLight: true });
+  assert.equal(verifyPublic.sdTheme, 'light');
+
+  // Night dim activates ONLY in dark mode without highContrast, never in light mode
   const dimDark = runBoot({ pathname: '/commander/dashboard', lsTheme: 'dark', nightDim: true });
   assert.equal(dimDark.sdTheme, 'dark');
   assert.equal(dimDark.sdNightDim, 'true');
