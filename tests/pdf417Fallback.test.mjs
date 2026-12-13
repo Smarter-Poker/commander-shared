@@ -189,3 +189,96 @@ test('what the decoder returns is what AAMVA parses, whichever decoder it was', 
     assert.equal(parsed.fields.date_of_birth, '1990-01-01');
     assert.equal(parsed.fields.id_state, 'NY');
 });
+
+function withNativeBarcodeDetector(detectImpl, fn) {
+    const prevWindow = globalThis.window;
+    class MockBarcodeDetector {
+        static async getSupportedFormats() {
+            return ['pdf417'];
+        }
+        async detect(source) {
+            return detectImpl(source);
+        }
+    }
+    globalThis.window = { BarcodeDetector: MockBarcodeDetector };
+    resetPdf417ForTests();
+    return Promise.resolve()
+        .then(fn)
+        .finally(() => {
+            resetPdf417ForTests();
+            if (prevWindow === undefined) delete globalThis.window;
+            else globalThis.window = prevWindow;
+        });
+}
+
+test('native BarcodeDetector empty/null/throw falls back to registered ZXing fallback before returning not-found', async () => {
+    // 1. Native returns [] -> falls back to ZXing WASM and succeeds
+    await withNativeBarcodeDetector(async () => [], async () => {
+        let fallbackCalls = 0;
+        registerPdf417Fallback(async () => {
+            fallbackCalls += 1;
+            return { ok: true, value: PAYLOAD };
+        });
+        const res = await decodePdf417({ label: 'flatbed-crop' });
+        assert.equal(res.ok, true);
+        assert.equal(res.value, PAYLOAD);
+        assert.equal(res.via, 'wasm');
+        assert.equal(fallbackCalls, 1);
+    });
+
+    // 2. Native returns null/whitespace rawValue -> falls back to ZXing WASM and succeeds
+    await withNativeBarcodeDetector(async () => [null, { rawValue: '   ' }], async () => {
+        registerPdf417Fallback(async () => ({ ok: true, value: PAYLOAD }));
+        const res = await decodePdf417({});
+        assert.equal(res.ok, true);
+        assert.equal(res.value, PAYLOAD);
+        assert.equal(res.via, 'wasm');
+    });
+
+    // 3. Native throws -> falls back to ZXing WASM and succeeds
+    await withNativeBarcodeDetector(async () => { throw new Error('vision error'); }, async () => {
+        registerPdf417Fallback(async () => ({ ok: true, value: PAYLOAD }));
+        const res = await decodePdf417({});
+        assert.equal(res.ok, true);
+        assert.equal(res.value, PAYLOAD);
+        assert.equal(res.via, 'wasm');
+    });
+
+    // 4. Native returns real payload -> returns native hit without touching fallback
+    await withNativeBarcodeDetector(async () => [{ rawValue: PAYLOAD }], async () => {
+        let fallbackCalls = 0;
+        registerPdf417Fallback(async () => {
+            fallbackCalls += 1;
+            return { ok: true, value: 'SHOULD-NOT-USE' };
+        });
+        const res = await decodePdf417({});
+        assert.equal(res.ok, true);
+        assert.equal(res.value, PAYLOAD);
+        assert.equal(fallbackCalls, 0);
+    });
+
+    // 5. Native returns [] AND fallback returns not-found (or fails to load) -> returns not-found (not unsupported)
+    await withNativeBarcodeDetector(async () => [], async () => {
+        registerPdf417Fallback(async () => ({ ok: false, reason: 'not-found' }));
+        assert.deepEqual(await decodePdf417({}), { ok: false, reason: 'not-found' });
+
+        registerPdf417Fallback(async () => { throw new Error('offline'); }, { lazy: true });
+        assert.deepEqual(await decodePdf417({}), { ok: false, reason: 'not-found' });
+    });
+
+    // 6. decodePdf417FromCandidates tries native -> fallback per candidate and reports winning candidate label
+    await withNativeBarcodeDetector(async () => [], async () => {
+        registerPdf417Fallback(async (src) => (
+            src.label === 'flatbed-crop-2x'
+                ? { ok: true, value: PAYLOAD }
+                : { ok: false, reason: 'not-found' }
+        ));
+        const res = await decodePdf417FromCandidates([
+            { label: 'flatbed-crop', source: { label: 'flatbed-crop' } },
+            { label: 'flatbed-crop-2x', source: { label: 'flatbed-crop-2x' } },
+        ]);
+        assert.equal(res.ok, true);
+        assert.equal(res.value, PAYLOAD);
+        assert.equal(res.via, 'flatbed-crop-2x');
+    });
+});

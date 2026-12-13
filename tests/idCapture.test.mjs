@@ -361,15 +361,20 @@ test('the member form offers both a camera scan and a hardware scanner', () => {
     assert.match(src, /parseAamva/, 'both paths must go through the one parser');
 });
 
-test('a scan fills empty fields and never overwrites what staff typed', () => {
+test('a scan fills empty fields and never overwrites what staff typed except barcode-authoritative ID fields', () => {
     const src = read(MODAL);
     const idx = src.indexOf('const applyIdFields');
     assert.ok(idx > 0);
-    const body = src.slice(idx, idx + 1600);
+    const body = src.slice(idx, idx + 2400);
     assert.match(
         body,
-        /const untouched = !current \|\| current === FIELD_DEFAULTS\[key\];\s*if \(untouched\) next\[key\] = value;/,
-        'only blank or still-default fields may be filled',
+        /const untouched = !current \|\| current === FIELD_DEFAULTS\[key\];/,
+        'only blank or still-default fields count as untouched',
+    );
+    assert.match(
+        body,
+        /if \(untouched \|\| \(authoritativeBarcode && \(key === 'id_number' \|\| key === 'date_of_birth' \|\| key === 'id_expiry' \|\| key === 'id_state'\)\)\)/,
+        'non-barcode scans only fill untouched fields; authoritative barcodes may only upgrade the 4 ID fields',
     );
 });
 
@@ -492,4 +497,86 @@ test('scanner surfaces carry no emoji, per the commander rule', () => {
     ]) {
         assert.ok(!emoji.test(read(rel)), `${rel} contains an emoji`);
     }
+});
+
+test('IdCaptureModal tracks frontOrientationRef for 180-deg rotated front captures and disposes temp canvases in finally', () => {
+    const src = code(CAPTURE);
+    assert.match(src, /const frontOrientationRef = useRef\('upright'\)/);
+    assert.match(src, /orientation:\s*'rotated180'/);
+    assert.match(src, /frontOrientationRef\.current = outcome\.orientation === 'rotated180' \? 'rotated180' : 'upright'/);
+    assert.match(src, /encodeFrontCapture\(\s*front,\s*frontOrientationRef\.current === 'rotated180'/);
+
+    const helperIdx = src.indexOf('function encodeFrontCapture');
+    assert.ok(helperIdx > 0);
+    const helperBody = src.slice(helperIdx, src.indexOf('function withTimeout', helperIdx));
+    assert.match(helperBody, /buildRotated180Canvas\(srcCanvas\)/);
+    assert.match(helperBody, /encodeEphemeralIdCanvas\(rotatedCanvas\)/);
+    assert.match(helperBody, /encodeIdPortraitPhoto\(rotatedCanvas\)/);
+    assert.match(helperBody, /finally\s*\{[\s\S]*wipe\(rgbaCopy\);[\s\S]*collapseCanvas\(rotatedCanvas\);[\s\S]*collapseCanvas\(srcCanvas\);/);
+
+    // Reset orientation on destroyImages, front retake, and goToBack
+    const destroyBody = src.slice(src.indexOf('const destroyImages'), src.indexOf('const startCamera'));
+    assert.match(destroyBody, /frontOrientationRef\.current = 'upright'/);
+    const goToBackBody = src.slice(src.indexOf('const goToBack'), src.indexOf('const finish'));
+    assert.match(goToBackBody, /frontOrientationRef\.current = 'upright'/);
+});
+
+test('MemberDetailPanel preserves UI state on same-member reference updates, wires onPrepareIdCapture/onReleaseFaceReader, and persists missing decoded ID details', () => {
+    const src = code(DETAIL);
+
+    // 1. Hydration effect resets UI ONLY when member?.id changes (prevMemberIdRef)
+    assert.match(src, /const prevMemberIdRef = useRef\(undefined\)/);
+    assert.match(src, /const idChanged = prevMemberIdRef\.current !== memberId/);
+    assert.match(src, /if \(idChanged\)\s*\{[\s\S]*setEditing\(false\);[\s\S]*setShowIdImages\(false\);[\s\S]*setShowIdCapture\(false\);[\s\S]*setIdImagesNotice\(''\);[\s\S]*collapseIdImageCanvases\(\);/);
+    assert.match(src, /if \(!editing && fullMember\)\s*\{\s*setEditForm\(buildEditForm\(fullMember\)\);/);
+
+    // 2. Accepts onPrepareIdCapture and onReleaseFaceReader and wires both cleanly
+    assert.match(src, /onPrepareIdCapture/);
+    assert.match(src, /onReleaseFaceReader/);
+    assert.match(src, /typeof onPrepareIdCapture === 'function'/);
+    assert.match(src, /onReleaseFaceReader=\{onReleaseFaceReader\}/);
+
+    // 3. handleIdCaptureComplete extracts fields + portraitPhotoUrl and persists missing fields via PUT before onUpdate(merged)
+    const handlerIdx = src.indexOf('const handleIdCaptureComplete');
+    assert.ok(handlerIdx > 0);
+    const handlerBody = src.slice(handlerIdx, src.indexOf('if (!member) return null;', handlerIdx));
+    assert.match(handlerBody, /\{\s*fields = null,\s*idImages = null,\s*portraitPhotoUrl = null\s*\}/);
+    for (const field of ['id_number', 'date_of_birth', 'id_state', 'id_expiry', 'photo_url']) {
+        assert.match(handlerBody, new RegExp(`missingPatch\\.${field}`), `must backfill missing ${field}`);
+    }
+    assert.match(handlerBody, /method:\s*'PUT'/);
+    assert.ok(
+        handlerBody.indexOf("method: 'PUT'") < handlerBody.indexOf('onUpdate(merged)'),
+        'missing decoded fields must be persisted via PUT before calling onUpdate(merged)',
+    );
+});
+
+test('AddMemberModal fixes startCamera video mount race via useEffect([showCamera]), stops tracks on unmount, preserves initialIdData.flatbedSide, and supports authoritativeBarcode', () => {
+    const src = code(MODAL);
+
+    // 1. useEffect([showCamera]) binds streamRef.current to videoRef.current.srcObject after <video> mounts
+    assert.match(
+        src,
+        /useEffect\(\(\) => \{\s*if \(!showCamera\) return;[\s\S]{0,260}video\.srcObject = stream;[\s\S]{0,160}\}, \[showCamera\]\)/,
+        'showCamera effect must attach MediaStream after <video> mounts',
+    );
+    // 2. Unmount cleanup stops active camera tracks
+    assert.match(
+        src,
+        /mountedRef\.current = false;[\s\S]{0,180}streamRef\.current\.getTracks\(\)\.forEach\(t => t\.stop\(\)\)/,
+        'unmount must stop active camera tracks',
+    );
+    // 3. initialIdData effect preserves flatbedSide and isBarcode
+    const initIdx = src.indexOf('appliedInitialIdRef');
+    assert.ok(initIdx > 0);
+    const initBody = src.slice(initIdx, initIdx + 900);
+    assert.match(initBody, /flatbedSide:\s*initialIdData\.flatbedSide \|\| null/);
+    assert.match(initBody, /isBarcode:\s*initialIdData\.flatbedSide === 'back'/);
+
+    // 4. applyIdFields tracks flatbedSidesScanned and authoritativeBarcode merge
+    const applyIdx = src.indexOf('const applyIdFields');
+    const applyBody = src.slice(applyIdx, applyIdx + 2400);
+    assert.match(applyBody, /const authoritativeBarcode = Boolean\(options\.isBarcode\)/);
+    assert.match(applyBody, /if \(scannedSide === 'front' \|\| scannedSide === 'back'\)/);
+    assert.match(applyBody, /setFlatbedSidesScanned\(\(prev\) => \(\{ \.\.\.prev, \[scannedSide\]: true \}\)\)/);
 });
