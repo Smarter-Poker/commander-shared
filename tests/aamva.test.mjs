@@ -21,6 +21,8 @@ import {
     parseHeader,
     parseAamvaDate,
     looksLikeAamva,
+    looksLikeDodCac,
+    parseDodCac,
     ageOn,
     isExpired,
 } from '../src/lib/idscan/aamva.mjs';
@@ -360,4 +362,143 @@ test('payment / credit card magnetic stripes are strictly rejected as IDs', () =
     const visa = '%B4111111111111111^DOE/JOHN^28051010000000000000?;4111111111111111=2805101123456789?';
     assert.equal(looksLikeAamva(visa), false);
     assert.equal(parseAamva(visa).ok, false);
+});
+
+// ---------------------------------------------------------------------------
+// DOD MILITARY CAC PDF417 BARCODE (VERSION 1 = 88 CHARS, VERSION N = 89 CHARS)
+// ---------------------------------------------------------------------------
+
+function buildDodCac({
+    version = 'N',
+    pdi = '000000',
+    pdiType = 'S',
+    edipi = '1234567890',
+    firstName = 'DANIEL',
+    lastName = 'SMITH',
+    dobIso = '1985-08-15',
+    category = 'A',
+    branch = 'N',
+    entitlement = '00',
+    rank = 'LT',
+    payPlan = 'MO',
+    payGrade = '03',
+    issueIso = '2024-01-15',
+    expiryIso = '2028-01-15',
+    cardInstance = 'A',
+    middleInitial = 'J',
+    radix = 32,
+} = {}) {
+    const epochMs = Date.UTC(1000, 0, 1);
+    const encodeDate = (iso) => {
+        if (!iso) return '0000';
+        const [y, m, d] = iso.split('-').map(Number);
+        const days = Math.round((Date.UTC(y, m - 1, d) - epochMs) / 86400000);
+        return days.toString(radix).toUpperCase().padStart(4, '0');
+    };
+    const edipiEnc = Number(edipi).toString(radix).toUpperCase().padStart(7, '0');
+    const base88 = (
+        version
+        + pdi.padEnd(6, '0').slice(0, 6)
+        + pdiType.slice(0, 1)
+        + edipiEnc
+        + firstName.padEnd(20, ' ').slice(0, 20)
+        + lastName.padEnd(26, ' ').slice(0, 26)
+        + encodeDate(dobIso)
+        + category.padEnd(1, ' ').slice(0, 1)
+        + branch.padEnd(1, ' ').slice(0, 1)
+        + entitlement.padEnd(2, ' ').slice(0, 2)
+        + rank.padEnd(6, ' ').slice(0, 6)
+        + payPlan.padEnd(2, ' ').slice(0, 2)
+        + payGrade.padEnd(2, ' ').slice(0, 2)
+        + encodeDate(issueIso)
+        + encodeDate(expiryIso)
+        + cardInstance.padEnd(1, ' ').slice(0, 1)
+    );
+    assert.equal(base88.length, 88);
+    return version === 'N' ? `${base88}${(middleInitial || ' ').slice(0, 1)}` : base88;
+}
+
+test('parseDodCac and parseAamva decode DoD CAC Version 1 (88-char) and Version N (89-char) Base32 & Base36 payloads', () => {
+    // 1. Version N (89 chars, Base32, with middle initial and leading-zero EDIPI)
+    const cacN = buildDodCac({
+        version: 'N',
+        edipi: '0123456789',
+        firstName: 'MARIA ELENA',
+        lastName: "O'CONNOR",
+        middleInitial: 'R',
+        dobIso: '1988-11-22',
+        issueIso: '2024-06-01',
+        expiryIso: '2029-06-01',
+        branch: 'F',
+        rank: 'MAJ',
+        payPlan: 'MO',
+        payGrade: '04',
+        radix: 32,
+    });
+    assert.equal(cacN.length, 89);
+    assert.equal(looksLikeDodCac(cacN), true);
+    assert.equal(looksLikeAamva(cacN), true);
+
+    const parsedN = parseAamva(cacN);
+    assert.equal(parsedN.ok, true);
+    assert.deepEqual(parsedN.fields, {
+        id_type: 'military_id',
+        id_number: '0123456789',
+        first_name: 'Maria Elena',
+        last_name: "O'Connor",
+        middle_name: 'R',
+        date_of_birth: '1988-11-22',
+        id_expiry: '2029-06-01',
+        id_state: 'US',
+    });
+    assert.equal(parsedN.meta.source, 'dod_cac');
+    assert.equal(parsedN.meta.format, 'CAC');
+    assert.equal(parsedN.meta.version, 'N');
+    assert.equal(parsedN.meta.issueDate, '2024-06-01');
+    assert.equal(parsedN.meta.branchCode, 'F');
+    assert.equal(parsedN.meta.rank, 'MAJ');
+
+    // 2. Version 1 (88 chars, Base32, no middle initial, with serial framing + CRLF)
+    const cac1 = `\x02${buildDodCac({ version: '1', edipi: '1498765432', firstName: 'JOHN', lastName: 'DOE', dobIso: '1979-03-04', expiryIso: '2030-03-04' })}\r\n\x03`;
+    assert.equal(looksLikeDodCac(cac1), true);
+    const parsed1 = parseDodCac(cac1);
+    assert.equal(parsed1.ok, true);
+    assert.equal(parsed1.fields.id_type, 'military_id');
+    assert.equal(parsed1.fields.id_number, '1498765432');
+    assert.equal(parsed1.fields.first_name, 'John');
+    assert.equal(parsed1.fields.last_name, 'Doe');
+    assert.equal('middle_name' in parsed1.fields, false);
+    assert.equal(parsed1.fields.date_of_birth, '1979-03-04');
+    assert.equal(parsed1.fields.id_expiry, '2030-03-04');
+    assert.equal(parsed1.fields.id_state, 'US');
+    assert.equal(parsed1.meta.version, '1');
+
+    // 3. Base36 encoding variant (e.g. contains W/X/Y/Z characters)
+    const cac36 = buildDodCac({
+        version: 'N',
+        edipi: '9876543210',
+        firstName: 'ALEX',
+        lastName: 'RIVERA',
+        middleInitial: ' ',
+        dobIso: '1985-08-15',
+        issueIso: '2025-01-10',
+        expiryIso: '2029-08-15',
+        radix: 36,
+    });
+    const parsed36 = parseDodCac(cac36);
+    assert.equal(parsed36.ok, true);
+    assert.equal(parsed36.fields.id_number, '9876543210');
+    assert.equal(parsed36.fields.date_of_birth, '1985-08-15');
+    assert.equal(parsed36.fields.id_expiry, '2029-08-15');
+    assert.equal('middle_name' in parsed36.fields, false, 'blank middle initial must be omitted');
+    assert.equal(parsed36.meta.encoding, 'base36');
+
+    // 4. Rejects non-CAC 88-char inputs (such as TD3 passport swipe, junk, bad dates, bad version)
+    const td3Swipe88 = 'P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<L898902C36UTO7408122F1204159ZE184226B<<<<<10';
+    assert.equal(td3Swipe88.length, 88);
+    assert.equal(looksLikeDodCac(td3Swipe88), false);
+    assert.equal(parseDodCac(td3Swipe88).ok, false);
+    assert.equal(looksLikeDodCac('1' + 'X'.repeat(87)), false);
+    assert.equal(looksLikeDodCac('2' + cacN.slice(1)), false);
+    assert.equal(looksLikeDodCac(cacN.slice(0, 61) + 'ZZZZ' + cacN.slice(65)), false);
 });

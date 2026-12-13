@@ -89,6 +89,7 @@ test('classifies TV, kiosk, public player, and staff routes accurately', () => {
   assert.equal(classifyThemeRoute('/commander/displays/waitlist'), 'tv');
   assert.equal(classifyThemeRoute('/commander/tournaments/abc/clock-display'), 'tv');
   assert.equal(classifyThemeRoute('/commander/kiosk'), 'kiosk');
+  assert.equal(classifyThemeRoute('/commander/desk-display'), 'kiosk');
   assert.equal(classifyThemeRoute('/commander/check-in/123'), 'public');
   assert.equal(classifyThemeRoute('/commander/waitlist/status/42'), 'public');
   assert.equal(classifyThemeRoute('/commander/verify-receipt'), 'public');
@@ -127,6 +128,7 @@ test('builds syntactically valid zero-FOUC boot script using World Hub storage +
   assert.ok(script.includes(NIGHT_DIM_STORAGE_KEY));
   assert.ok(script.includes('/commander/verify-receipt'));
   assert.ok(script.includes('/commander/prefill'));
+  assert.ok(script.includes('/commander/desk-display'));
   assert.ok(script.includes(THEME_META_COLORS.light));
   assert.ok(script.includes(THEME_META_COLORS.dark));
 });
@@ -416,6 +418,10 @@ test('buildThemeBootScript matches resolveEffectiveTheme 100% across routes, coo
     { pathname: '/commander/displays/waitlist', lsTheme: 'auto', venue: { ...schedVenue, display_theme: 'follow' }, osPrefersLight: true, nowIso: nighttimeIso },
     { pathname: '/commander/kiosk', cookie: `${THEME_COOKIE_NAME}=light`, venue: { ...schedVenue, kiosk_theme: 'dark' } },
     { pathname: '/commander/kiosk', cookie: `${THEME_COOKIE_NAME}=dark`, venue: { ...schedVenue, kiosk_theme: 'light' } },
+    { pathname: '/commander/desk-display', cookie: `${THEME_COOKIE_NAME}=light`, venue: { ...schedVenue, kiosk_theme: 'dark' } },
+    { pathname: '/commander/desk-display', cookie: `${THEME_COOKIE_NAME}=dark`, venue: { ...schedVenue, kiosk_theme: 'light' } },
+    { pathname: '/commander/desk-display', lsTheme: 'auto', venue: { ...schedVenue, kiosk_theme: 'follow' }, osPrefersLight: false, nowIso: daytimeIso },
+    { pathname: '/commander/desk-display', lsTheme: 'auto', venue: { ...schedVenue, kiosk_theme: 'follow' }, osPrefersLight: true, nowIso: nighttimeIso },
     { pathname: '/commander/lobby', osPrefersLight: true },
     { pathname: '/commander/lobby', osPrefersLight: false, venue: { default_theme: 'light' } },
     { pathname: '/commander/lobby', cookie: `${THEME_COOKIE_NAME}=dark`, osPrefersLight: true },
