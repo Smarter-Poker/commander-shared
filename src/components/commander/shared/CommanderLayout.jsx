@@ -24,7 +24,7 @@ import ThemeModeToggle from './ThemeModeToggle';
 import { canAccessRoute, getTierConfig, getMinimumTier, hasFeature, NAV_ROUTE_FEATURES } from '../../../lib/commander/tierConfig';
 import { saveStaffOverride, readStaffOverride, clearStaffOverride } from '../../../lib/commander/staffOverride';
 import { canRoleAccessRoute, sensitiveRootFor } from '../../../lib/commander/roleAccess';
-import { resolveRouteGate, SECURITY_GATE_STORAGE_KEY } from '../../../lib/commander/routeGate';
+import { resolveRouteGate, isPublicDocOrSetupRoute, SECURITY_GATE_STORAGE_KEY, SUBSCRIPTION_UPDATED_EVENT } from '../../../lib/commander/routeGate';
 import { pinGateOutcome } from '../../../lib/commander/pinGateResponse';
 import useClubBranding from '../../../lib/commander/useClubBranding';
 import { supabase } from '../../../lib/supabase';
@@ -245,6 +245,14 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     };
   }, []);
 
+  const syncTier = () => {
+    try {
+      const sub = JSON.parse(localStorage.getItem('commander_subscription') || '{}');
+      if (sub.tier) { setCurrentTier(sub.tier); setTierKnown(true); }
+      else { setTierKnown(false); }
+    } catch (e) { console.warn('[App] Handled exception:', e); }
+  };
+
   useIsomorphicLayoutEffect(() => {
     try {
       const stored = localStorage.getItem('commander_staff');
@@ -257,10 +265,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         refreshStaffSession().catch(() => {});
       }
     } catch (e) { console.warn('[App] Handled exception:', e); }
-    try {
-      const sub = JSON.parse(localStorage.getItem('commander_subscription') || '{}');
-      if (sub.tier) { setCurrentTier(sub.tier); setTierKnown(true); }
-    } catch (e) { console.warn('[App] Handled exception:', e); }
+    syncTier();
     setStaffLoaded(true);
 
     // Track Commander navigation history in sessionStorage
@@ -279,9 +284,12 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     } catch (e) { console.warn('[App] Handled exception:', e); }
   }, []);
 
-  // Keep Security Gate state synchronized across browser tabs when toggled in Settings.
+  // Keep Security Gate and subscription tier synchronized across tabs and in-tab upgrades.
   useEffect(() => {
     const onStorage = (e) => {
+      if (!e || e.key === null || e.key === 'commander_subscription') {
+        syncTier();
+      }
       if (!e || e.key === null || e.key === SECURITY_GATE_STORAGE_KEY || e.key === 'commander_staff') {
         if (e?.key === 'commander_staff' || e?.key === null) {
           try {
@@ -293,7 +301,13 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       }
     };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    window.addEventListener(SUBSCRIPTION_UPDATED_EVENT, syncTier);
+    window.addEventListener('commander:staff-session-refreshed', syncTier);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener(SUBSCRIPTION_UPDATED_EVENT, syncTier);
+      window.removeEventListener('commander:staff-session-refreshed', syncTier);
+    };
   }, []);
 
   // ── ROUTE GUARD: Check if staff role can access this page ──
@@ -311,7 +325,19 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
       return undefined;
     }
     if (!staff || !staff.role) {
-      blockRoute();
+      if (isPublicDocOrSetupRoute(path)) {
+        setGateStatus('allowed');
+        return undefined;
+      }
+      // Keep page content AND dead-end PIN keypad hidden while redirecting
+      // unauthenticated visitors straight to sign-in with return URL preserved.
+      setGateStatus('checking');
+      try {
+        if (path.startsWith('/commander/') && path !== '/commander/login') {
+          sessionStorage.setItem('commander_return_url', router.asPath);
+        }
+      } catch (_) { /* storage unavailable */ }
+      router.replace('/commander/login').catch(() => {});
       return undefined;
     }
     const hasAccess = canRoleAccessRoute(staff.role, path);
@@ -583,7 +609,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
   };
 
   const handleNavClick = (item) => {
-    const allowed = canAccessRoute(currentTier, item.href);
+    const allowed = !tierKnown || canAccessRoute(currentTier, item.href);
     if (allowed) {
       setMenuOpen(false);
       router.push(item.href);
@@ -1310,9 +1336,11 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
                 </ClubIconButton>
               </div>
               {/* Tier badge */}
-              <div className="cmd-menu-tier-badge">
-                {currentTierLabel} Plan
-              </div>
+              {tierKnown && (
+                <div className="cmd-menu-tier-badge">
+                  {currentTierLabel} Plan
+                </div>
+              )}
               <ThemeModeToggle />
               <AccountSwitcher />
               <ClubNavItem
@@ -1328,7 +1356,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
                 if (item.divider) return essentialsOnly ? null : <div key={`d-${idx}`} className="cmd-menu-divider" />;
                 const Icon = item.icon;
                 const isActive = router.asPath === item.href;
-                const isLocked = !canAccessRoute(currentTier, item.href);
+                const isLocked = tierKnown && !canAccessRoute(currentTier, item.href);
                 // Role-based filtering: hide items the current role can't access
                 const staffRole = staff?.role || 'dealer';
                 const isRoleBlocked = !canRoleAccessRoute(staffRole, item.href);
