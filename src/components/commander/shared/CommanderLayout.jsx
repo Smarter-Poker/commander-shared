@@ -1261,14 +1261,14 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         {/* ── GLOBAL HEADER BAR ── */}
         {/* ── OFFLINE DETECTION BANNER ── */}
         {isOffline && (
-          <div style={{
+          <div className="cmd-status-banner cmd-status-banner--danger" data-offline-banner="" style={{
             background: 'linear-gradient(90deg, #EF444422, #DC262622)',
             borderBottom: '1px solid #EF444444',
             padding: '8px 16px',
             display: 'flex', alignItems: 'center', gap: 8,
           }}>
-            <AlertCircle size={16} color="#EF4444" />
-            <span style={{ fontSize: 12, color: '#EF4444', fontWeight: 600 }}>
+            <AlertCircle size={16} style={{ color: 'var(--sd-danger-ink, #EF4444)', flexShrink: 0 }} />
+            <span style={{ fontSize: 12, color: 'var(--sd-danger-ink, #EF4444)', fontWeight: 600 }}>
               You Are Offline - Entries Queue And Send On Reconnect; Some Actions Need A Connection
             </span>
           </div>
@@ -1276,15 +1276,15 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
 
         {/* ── UNAUTHORIZED BANNER ── */}
         {unauthorized && !isOffline && (
-          <div style={{
+          <div className="cmd-status-banner cmd-status-banner--danger" style={{
             background: 'linear-gradient(90deg, #EF444422, #DC262622)',
             borderBottom: '1px solid #EF444444',
             padding: '8px 16px',
             display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <AlertCircle size={16} color="#EF4444" />
-              <span style={{ fontSize: 12, color: '#EF4444', fontWeight: 600 }}>
+              <AlertCircle size={16} style={{ color: 'var(--sd-danger-ink, #EF4444)', flexShrink: 0 }} />
+              <span style={{ fontSize: 12, color: 'var(--sd-danger-ink, #EF4444)', fontWeight: 600 }}>
                 Your Session Is Not Valid For This Data. Some Panels May Be Empty.
               </span>
             </div>
@@ -1300,20 +1300,20 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
 
         {/* ── SESSION EXPIRY WARNING BANNER ── */}
         {sessionExpiring && !isOffline && (
-          <div style={{
+          <div className="cmd-status-banner cmd-status-banner--warning" style={{
             background: 'linear-gradient(90deg, #1054AE22, #EF444422)',
             borderBottom: '1px solid #1054AE44',
             padding: '8px 16px',
             display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between',
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <AlertCircle size={16} color="#F2F7FF" />
-              <span style={{ fontSize: 12, color: '#F2F7FF', fontWeight: 600 }}>
+              <AlertCircle size={16} style={{ color: 'var(--sd-text, #F2F7FF)', flexShrink: 0 }} />
+              <span style={{ fontSize: 12, color: 'var(--sd-text, #F2F7FF)', fontWeight: 600 }}>
                 Session Expires In ~{sessionExpiring.minutesLeft} Min - Save Your Work
               </span>
             </div>
             <button onClick={() => setSessionExpiring(null)} style={{
-              background: 'none', border: 'none', color: '#F2F7FF', cursor: 'pointer', padding: 4,
+              background: 'none', border: 'none', color: 'var(--sd-text, #F2F7FF)', cursor: 'pointer', padding: 4,
               fontSize: 16, lineHeight: 1,
             }}>×</button>
           </div>
@@ -1438,11 +1438,11 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
         {showClubPagePopup && (
           <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <div onClick={dismissClubPagePopup} style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.7)' }} />
-            <div style={{
-              position: 'relative', background: 'linear-gradient(135deg, #0f0f0f 0%, #1a1a2e 100%)',
+            <div className="cmd-club-page-modal" style={{
+              position: 'relative', background: 'var(--sd-surface, linear-gradient(135deg, #0f0f0f 0%, #1a1a2e 100%))',
               borderRadius: 16, width: '90%', maxWidth: 440, padding: 28,
               boxShadow: '0 12px 48px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.1)',
-              border: '2px solid rgba(255,255,255,0.12)'
+              border: '2px solid var(--sd-border, rgba(255,255,255,0.12))'
             }}>
               {/* Header icon */}
               <div style={{ width: 56, height: 56, borderRadius: 14, background: 'linear-gradient(135deg, #1054AE, #1054AE)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
@@ -1452,9 +1452,9 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
                   <path d="M16 3v18" />
                 </svg>
               </div>
-              <h2 style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 800, color: '#fff', textAlign: 'center', fontFamily: 'Inter, sans-serif' }}>Create Your Club Page</h2>
-              <p style={{ margin: '0 0 20px', fontSize: 14, color: '#999', textAlign: 'center', lineHeight: 1.5, fontFamily: 'Inter, sans-serif' }}>
-                Set up a public page for <strong style={{ color: '#ddd' }}>{venueName}</strong> on Smarter.Poker Social. Attract new players and keep your regulars updated.
+              <h2 style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 800, color: 'var(--sd-text, #fff)', textAlign: 'center', fontFamily: 'Inter, sans-serif' }}>Create Your Club Page</h2>
+              <p style={{ margin: '0 0 20px', fontSize: 14, color: 'var(--sd-silver, #999)', textAlign: 'center', lineHeight: 1.5, fontFamily: 'Inter, sans-serif' }}>
+                Set up a public page for <strong style={{ color: 'var(--sd-text, #ddd)' }}>{venueName}</strong> on Smarter.Poker Social. Attract new players and keep your regulars updated.
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <button onClick={() => { dismissClubPagePopup(); window.location.href = '/hub/social-media?createPage=true'; }} style={{
@@ -1464,8 +1464,8 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
                   boxShadow: '0 4px 16px rgba(16, 84, 174,0.4)'
                 }}>Create Club Page</button>
                 <button onClick={dismissClubPagePopup} style={{
-                  padding: '10px 20px', borderRadius: 10, border: '2px solid rgba(255,255,255,0.15)',
-                  background: 'transparent', color: '#888',
+                  padding: '10px 20px', borderRadius: 10, border: '2px solid var(--sd-border, rgba(255,255,255,0.15))',
+                  background: 'transparent', color: 'var(--sd-silver, #888)',
                   fontSize: 13, fontWeight: 500, cursor: 'pointer', fontFamily: 'Inter, sans-serif'
                 }}>Remind Me Later</button>
               </div>
