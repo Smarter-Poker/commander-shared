@@ -10,7 +10,7 @@
  *   children    - page content
  *   renderGlobalHeader - optional renderer receiving { profileAvatar, onOpenMenu }
  */
-import { lazy, Suspense, useState, useEffect, useLayoutEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import { X, Users, Clock, Layout, Map, Bell, Trophy,
@@ -422,6 +422,16 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     };
   }, [staff, staffLoaded, router.asPath, gateSyncTick]);
 
+  const clearOverridePinCaches = () => {
+    try {
+      Object.keys(sessionStorage || {}).forEach((k) => {
+        if (k.startsWith('cmd_verified_pin_') || k.startsWith('commander.card_adj.')) {
+          sessionStorage.removeItem(k);
+        }
+      });
+    } catch (_) { /* storage unavailable */ }
+  };
+
   // The override ends on time even if nobody touches the screen: drop it and
   // reload, which puts the PIN gate back in front of the page.
   useEffect(() => {
@@ -429,6 +439,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     const ms = Math.max(0, Number(override.expires_at) - Date.now());
     const t = setTimeout(() => {
       clearStaffOverride();
+      clearOverridePinCaches();
       window.location.reload();
     }, ms + 250);
     return () => clearTimeout(t);
@@ -436,6 +447,7 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
 
   const endOverride = () => {
     clearStaffOverride();
+    clearOverridePinCaches();
     window.location.reload();
   };
 
@@ -504,24 +516,142 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     localStorage.setItem('club_page_popup_dismissed', new Date().toISOString());
   };
 
+  /**
+   * HARDENED SIGN OUT:
+   * 1. Revoke the HttpOnly server-side PIN cookie via /api/commander/admin/pin-logout.
+   * 2. Call supabase?.auth?.signOut() and inspect { error } (GoTrue resolves with
+   *    { error } instead of throwing on offline/5xx/429 and skips _removeSession).
+   * 3. Unconditionally remove platform auth tokens (smarter-poker-auth, backup,
+   *    sb-*-auth-token) and all Commander localStorage/sessionStorage sensitive state.
+   * 4. Set commander_explicit_logout = '1' so login.js stands down once instead of
+   *    silently re-authenticating, then best-effort purge IndexedDB & SW caches.
+   */
+  const signingOutRef = useRef(false);
   const handleLogout = async () => {
-    // HARDENED: Sign out of Supabase first to kill the auth session cookie
-    try { await supabase.auth.signOut(); } catch { /* non-critical */ }
-    // Clear ALL commander-related localStorage keys
-    localStorage.removeItem('commander_staff');
-    localStorage.removeItem('commander_venue');
-    localStorage.removeItem('commander_subscription');
-    localStorage.removeItem('commander_remember');
-    localStorage.removeItem('commander_security_gate');
-    localStorage.removeItem('commander_login_origin');
-    localStorage.removeItem('commander_branding');
-    // Clear all PIN unlock grants from this session
+    if (signingOutRef.current) return;
+    signingOutRef.current = true;
+
     try {
-      Object.keys(sessionStorage || {}).forEach(k => {
-        if (k.startsWith('pin_unlock_')) sessionStorage.removeItem(k);
+      await fetch('/api/commander/admin/pin-logout', {
+        method: 'POST',
+        credentials: 'include',
+        keepalive: true,
       });
+    } catch { /* best effort - local clear still runs */ }
+
+    try {
+      const { error } = (await supabase?.auth?.signOut()) || {};
+      if (error) console.warn('[CommanderLayout] signOut reported:', error?.message || error);
+    } catch (e) {
+      console.warn('[CommanderLayout] signOut threw:', e?.message || e);
+    }
+
+    try {
+      localStorage.removeItem('smarter-poker-auth');
+      localStorage.removeItem('smarter-poker-auth-backup');
+      localStorage.removeItem('sp-cached-header-user');
+      localStorage.removeItem('sp-vip-status');
+      localStorage.removeItem('sp-vip-tier');
+      localStorage.removeItem('sp-vip-proof');
+      const localSensitivePrefixes = [
+        'commander_cashier_customer_snapshot:',
+        'commander_payer_ein_',
+        'commander_offline_receipts:',
+        'commander_closeout_',
+        'commander_colorup_denoms_',
+        'commander_schedule_targets_',
+        'commander_seat_timers_',
+        'commander_house_rules_',
+        'commander_floor_phone_',
+        'cmd_push_interval_',
+        'commander_device_club:',
+      ];
+      Object.keys(localStorage || {})
+        .filter(
+          (k) =>
+            (k.startsWith('sb-') && k.endsWith('-auth-token')) ||
+            localSensitivePrefixes.some((p) => k.startsWith(p)),
+        )
+        .forEach((k) => localStorage.removeItem(k));
     } catch (e) { console.warn('[App] Handled exception:', e); }
-    // Bulletproof redirect
+
+    [
+      'commander_staff',
+      'commander_venue',
+      'commander_subscription',
+      'commander_remember',
+      'commander_security_gate',
+      'commander_login_origin',
+      'commander_branding',
+      'commander_active_venue_id',
+      'commander_expired_recovery_ts',
+      'club_page_popup_dismissed',
+      'commander_header_portrait',
+      'commander_offline_write_queue',
+      'commander_offline_idb_queue',
+      'commander_conflict_bus_v1',
+      'commander_sandbox_mode',
+      'commander_venue_tz',
+    ].forEach((k) => { try { localStorage.removeItem(k); } catch { /* private mode */ } });
+
+    try {
+      const sessionSensitivePrefixes = [
+        'pin_unlock_',
+        'cmd_verified_pin_',
+        'commander.card_adj.',
+        'commander.prepaid.',
+        'commander.membership.',
+        'cmd_cage_bank_',
+        'commander_tournament_list_',
+        'commander_op_key_',
+        'commander_director_',
+        'commander_ticket_',
+      ];
+      Object.keys(sessionStorage || {}).forEach((k) => {
+        if (sessionSensitivePrefixes.some((p) => k.startsWith(p))) sessionStorage.removeItem(k);
+      });
+      [
+        'commander_accounts_v2_cache',
+        'commander_nav_history',
+        'commander_staff_override',
+        'commander_return_url',
+        'commander_auto_bridge_ts',
+        'commander_expired_recovery_ts',
+        'commander_last_confirmed_clock',
+        'commander_starter_blueprint',
+        'commander_club_switch_notice',
+        'commander_first_party_perf_v1',
+        'sp_auth_confirmed',
+      ].forEach((k) => sessionStorage.removeItem(k));
+      sessionStorage.setItem('commander_explicit_logout', '1');
+    } catch (e) { console.warn('[App] Handled exception:', e); }
+
+    // Best-effort purge of offline IndexedDB and Service Worker caches so shared
+    // floor tablets retain zero cage/player/venue state across shifts.
+    try {
+      await Promise.allSettled([
+        new Promise((resolve) => {
+          if (typeof window === 'undefined' || !window.indexedDB?.deleteDatabase) return resolve();
+          const timer = setTimeout(resolve, 1200);
+          const done = () => { clearTimeout(timer); resolve(); };
+          try {
+            const req = window.indexedDB.deleteDatabase('commander_offline_v1');
+            if (req) { req.onsuccess = done; req.onerror = done; req.onblocked = done; }
+            else done();
+          } catch { done(); }
+        }),
+        (async () => {
+          if (typeof window !== 'undefined' && window.caches?.keys) {
+            const keys = await window.caches.keys().catch(() => []);
+            await Promise.allSettled((keys || []).map((k) => window.caches.delete(k)));
+          }
+          if (typeof navigator !== 'undefined' && navigator.serviceWorker?.controller) {
+            navigator.serviceWorker.controller.postMessage({ type: 'COMMANDER_PURGE_CACHES' });
+          }
+        })(),
+      ]);
+    } catch { /* private mode or unsupported browser */ }
+
     window.location.href = '/commander/login';
   };
 
@@ -550,9 +680,14 @@ export default function CommanderLayout({ children, title, renderGlobalHeader })
     setPinLoading(true);
     setPinError('');
     try {
+      const pinHeaders = { 'Content-Type': 'application/json' };
+      try {
+        const rawStaff = localStorage.getItem('commander_staff');
+        if (rawStaff) pinHeaders['x-staff-session'] = rawStaff;
+      } catch (_) { /* storage unavailable */ }
       const res = await fetch('/api/commander/staff/verify-pin', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: pinHeaders,
         body: JSON.stringify({
           venue_id: venueId,
           pin_code: pinInput,
