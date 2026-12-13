@@ -47,10 +47,10 @@ test('MemberCard uses hidden iframe printing (zero tiny popup) and full-bleed la
     const src = readFileSync(new URL('../src/components/commander/members/MemberCard.jsx', import.meta.url), 'utf8');
     assert.doesNotMatch(src, /window\.open\(/, 'MemberCard must never open a tiny popup window');
     assert.match(src, /data-commander-card-print-frame/);
-    assert.match(src, /76mm 51mm/);
+    assert.match(src, /62mm 48mm/);
     assert.match(src, /width:\s*100vw;\s*height:\s*100vh/);
     assert.match(src, /grid-template-columns:\s*1fr auto 1fr/);
-    assert.match(src, /width:\s*57vh;\s*height:\s*57vh/);
+    assert.match(src, /width:\s*52vh;\s*height:\s*52vh/);
     assert.match(src, /quietZone:\s*1/);
     assert.doesNotMatch(src, /Valid At /);
     assert.doesNotMatch(src, /Scan At Desk/);
