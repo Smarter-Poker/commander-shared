@@ -30,7 +30,10 @@ import { canRoleAccessRoute, sensitiveRootFor } from '../../../lib/commander/rol
 import { resolveRouteGate, isPublicDocOrSetupRoute, SECURITY_GATE_STORAGE_KEY, SUBSCRIPTION_UPDATED_EVENT } from '../../../lib/commander/routeGate';
 import { pinGateOutcome } from '../../../lib/commander/pinGateResponse';
 import useClubBranding from '../../../lib/commander/useClubBranding';
-import { supabase } from '../../../lib/supabase';
+// The Supabase browser client (supabase-js + GoTrue + Realtime, ~50 kB gzip) is
+// only needed for the header photo and Sign Out, so it loads after the page has
+// painted instead of riding on every staff screen's first load (2026-12-14).
+const loadSupabase = () => import('../../../lib/supabase').then((m) => m.supabase);
 import { useHeaderPortrait } from '../../../lib/commander/headerPortrait';
 import CommanderEffectsProvider from './CommanderEffectsProvider';
 import PushNotificationProvider from './PushNotificationProvider';
@@ -156,7 +159,7 @@ export default function CommanderLayout({
   const [staff, setStaff] = useState(null);
   // Same profile row and rule as the hub header (2026-11-27) - see
   // lib/commander/headerPortrait.js for why the storage guesses were wrong.
-  const profileAvatar = useHeaderPortrait(supabase);
+  const profileAvatar = useHeaderPortrait(loadSupabase);
 
   const [showClubPagePopup, setShowClubPagePopup] = useState(false);
   const [clubPageId, setClubPageId] = useState(null); // Set when venue has an existing club page
@@ -695,6 +698,7 @@ export default function CommanderLayout({
     } catch { /* best effort - local clear still runs */ }
 
     try {
+      const supabase = await loadSupabase().catch(() => null);
       const { error } = (await supabase?.auth?.signOut()) || {};
       if (error) console.warn('[CommanderLayout] signOut reported:', error?.message || error);
     } catch (e) {
