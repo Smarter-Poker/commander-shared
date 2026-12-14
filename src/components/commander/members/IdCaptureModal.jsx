@@ -804,7 +804,7 @@ export default function IdCaptureModal({
                 frontOrientationRef.current = outcome.orientation === 'rotated180' ? 'rotated180' : 'upright';
                 frontReadCacheRef.current = read;
                 frontFieldsRef.current = read.fields || null;
-                return read;
+                return read && read.ok ? read : null;
             }
             return cached?.ok ? cached : null;
         } catch (_err) {
