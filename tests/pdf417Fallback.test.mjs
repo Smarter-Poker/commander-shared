@@ -303,3 +303,19 @@ test('advertised native PDF417 whose constructor rejects still reads via the fal
         resetPdf417ForTests();
     }
 });
+
+
+test('a partial native ID barcode does not prevent a more complete software or full-frame read', async () => {
+    const partial = 'DAQTEST123\nDBB01011990\nDAJIL';
+    const complete = 'DAQTEST123\nDBB01011990\nDAJIL\nDACJANE\nDCSSAMPLE\nDBA01012030';
+    const score = (v) => ['DAQ', 'DBB', 'DAC', 'DCS', 'DBA'].filter((k) => v.split('\n').some((line) => line.startsWith(k))).length;
+    await withNativeBarcodeDetector(async () => [{ rawValue: partial }], async () => {
+        registerPdf417Fallback(async (source) => ({ ok: true, value: source.full ? complete : partial }));
+        const result = await decodePdf417FromCandidates([
+            { label: 'corrected', source: {} },
+            { label: 'full-frame', source: { full: true } },
+        ], { score, completeScore: 5 });
+        assert.equal(result.value, complete);
+        assert.equal(result.via, 'full-frame');
+    });
+});
