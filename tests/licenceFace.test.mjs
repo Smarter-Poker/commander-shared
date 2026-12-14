@@ -729,3 +729,13 @@ EXP 2028JAN15`;
     assert.equal(looksLikeLicenceFace('USID\nDOD ID\n9876543210'), true);
     assert.equal(findIdNumber(toLines('USID\nDOD ID\n9876543210')), '9876543210');
 });
+
+
+test('OCR joined name labels and joined expiration label populate all three missing identity fields', () => {
+    const text = 'ILLINOIS DRIVER LICENSE\n1SAMPLE 2JANE\n3 DOB 01/01/1990\n4d DLN S123-4567-8901\n4bEXP 01/01/2030';
+    const record = parseLicenceFace(text);
+    assert.equal(record.ok, true);
+    assert.equal(record.fields.first_name, 'Jane');
+    assert.equal(record.fields.last_name, 'Sample');
+    assert.equal(record.fields.id_expiry, '2030-01-01');
+});

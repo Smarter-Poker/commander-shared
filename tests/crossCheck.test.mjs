@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { compareFrontAndBackId } from '../src/lib/idscan/crossCheck.mjs';
+import { compareFrontAndBackId, missingIdScanFields, scoreIdScan, supplementIdScanFromFront } from '../src/lib/idscan/crossCheck.mjs';
 
 test('compareFrontAndBackId matches consistent front and back ID fields including middle names, punctuation, and AAMVA truncation', () => {
     const front = {
@@ -208,4 +208,23 @@ test('compareFrontAndBackId closes surname particle bypass while supporting gene
         ).status,
         'mismatch',
     );
+});
+
+
+test('partial barcode recovers name and expiry only from a corroborated front', () => {
+    const back = { ok: true, fields: { id_number: 'S12345678901', date_of_birth: '1990-01-01', id_state: 'IL', id_type: 'drivers_license' }, meta: {} };
+    const front = { ok: true, fields: { ...back.fields, id_number: 'S123-4567-8901', first_name: 'Jane', last_name: 'Sample', id_expiry: '2030-01-01' } };
+    assert.deepEqual(missingIdScanFields(back.fields), ['first_name', 'last_name', 'id_expiry']);
+    assert.equal(scoreIdScan(back), 2);
+    const resolved = supplementIdScanFromFront(back, front);
+    assert.equal(scoreIdScan(resolved), 5);
+    assert.deepEqual(resolved.meta.frontSupplementedFields, ['first_name', 'last_name', 'id_expiry']);
+    assert.equal(resolved.fields.first_name, 'Jane');
+    assert.equal(resolved.fields.last_name, 'Sample');
+    assert.equal(resolved.fields.id_expiry, '2030-01-01');
+    assert.equal(resolved.fields.id_number, back.fields.id_number);
+    assert.equal(supplementIdScanFromFront(back, { ...front, fields: { ...front.fields, id_number: 'OTHER123' } }), back);
+    assert.equal(supplementIdScanFromFront(back, { ...front, fields: { ...front.fields, date_of_birth: '1991-01-01' } }), back);
+    const conflict = { ...back, fields: { ...back.fields, first_name: 'Different' } };
+    assert.equal(supplementIdScanFromFront(conflict, front), conflict);
 });
