@@ -689,13 +689,13 @@ export function computePostEventStructureAutoTune({
   if (Math.abs(driftMinutes) >= 25) {
     recommendations.push(
       driftMinutes > 0
-        ? `Event ran ${driftMinutes}m longer than target; trim mid-stage level durations.`
-        : `Event finished ${Math.abs(driftMinutes)}m early; lengthen mid/late play levels.`
+        ? `Event Ran ${driftMinutes}m Longer Than Target; Trim Mid-Stage Level Durations.`
+        : `Event Finished ${Math.abs(driftMinutes)}m Early; Lengthen Mid/Late Play Levels.`
     );
   }
   if (ftBb < targetBb * 0.75) {
     recommendations.push(
-      `Final Table average stack was shallow (${ftBb} BB vs ${targetBb} BB target); soften late blind jumps.`
+      `Final Table Average Stack Was Shallow (${ftBb} BB Vs ${targetBb} BB Target); Soften Late Blind Jumps.`
     );
   }
 
@@ -838,7 +838,7 @@ export const JURISDICTION_COMPLIANCE_PRESETS = [
     feeLabel: 'Administrative / Seat Access Fee',
     allowsHouseRakePct: false,
     w2gNetThreshold: 5000,
-    receiptDisclosure: '100% of tournament buy-ins enter the player prize pool. Administrative & membership access fees are accounted separately.',
+    receiptDisclosure: '100% Of Tournament Buy-Ins Enter The Player Prize Pool. Administrative & Membership Access Fees Are Accounted Separately.',
   },
   {
     id: 'florida_dbpr',
@@ -847,7 +847,7 @@ export const JURISDICTION_COMPLIANCE_PRESETS = [
     feeLabel: 'Entry Fee',
     allowsHouseRakePct: true,
     w2gNetThreshold: 5000,
-    receiptDisclosure: 'Conducted pursuant to Florida Statutes Sec. 849.086 (DBPR Pari-Mutuel Wagering Cardroom Rules).',
+    receiptDisclosure: 'Conducted Pursuant To Florida Statutes Sec. 849.086 (DBPR Pari-Mutuel Wagering Cardroom Rules).',
   },
   {
     id: 'nevada_ngc',
@@ -856,7 +856,7 @@ export const JURISDICTION_COMPLIANCE_PRESETS = [
     feeLabel: 'Entry & Staff Fee',
     allowsHouseRakePct: true,
     w2gNetThreshold: 5000,
-    receiptDisclosure: 'Subject to Nevada Gaming Control Board Regulation 22A / Tournament Poker Rules & TDA Standards.',
+    receiptDisclosure: 'Subject To Nevada Gaming Control Board Regulation 22A / Tournament Poker Rules & TDA Standards.',
   },
   {
     id: 'new_jersey_dge',
@@ -865,7 +865,7 @@ export const JURISDICTION_COMPLIANCE_PRESETS = [
     feeLabel: 'Entry Fee',
     allowsHouseRakePct: true,
     w2gNetThreshold: 5000,
-    receiptDisclosure: 'Regulated by the New Jersey Division of Gaming Enforcement. Valid ID & TIN required for W-2G payouts.',
+    receiptDisclosure: 'Regulated By The New Jersey Division Of Gaming Enforcement. Valid ID & TIN Required For W-2G Payouts.',
   },
   {
     id: 'tribal_nigc',
@@ -874,7 +874,7 @@ export const JURISDICTION_COMPLIANCE_PRESETS = [
     feeLabel: 'Entry & Promotional Fee',
     allowsHouseRakePct: true,
     w2gNetThreshold: 5000,
-    receiptDisclosure: 'Operated under Tribal Gaming Commission Class II/III Tournament Regulations.',
+    receiptDisclosure: 'Operated Under Tribal Gaming Commission Class II/III Tournament Regulations.',
   },
 ];
 
