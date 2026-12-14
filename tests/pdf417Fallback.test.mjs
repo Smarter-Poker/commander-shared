@@ -282,3 +282,24 @@ test('native BarcodeDetector empty/null/throw falls back to registered ZXing fal
         assert.equal(res.via, 'flatbed-crop-2x');
     });
 });
+
+test('advertised native PDF417 whose constructor rejects still reads via the fallback', async () => {
+    const previous = globalThis.window;
+    let attempts = 0;
+    try {
+        globalThis.window = { BarcodeDetector: class {
+            static async getSupportedFormats() { return ['pdf417']; }
+            constructor() { attempts++; throw new Error('NotSupportedError'); }
+        } };
+        registerPdf417Fallback(async () => ({ ok: true, value: PAYLOAD }));
+        assert.deepEqual(await decodePdf417({}), { ok: true, value: PAYLOAD, via: 'wasm' });
+        const candidates = await decodePdf417FromCandidates([{ label: 'corrected', source: {} }]);
+        assert.equal(candidates.value, PAYLOAD);
+        assert.equal(candidates.via, 'corrected');
+        assert.equal(attempts, 1);
+    } finally {
+        if (previous === undefined) delete globalThis.window;
+        else globalThis.window = previous;
+        resetPdf417ForTests();
+    }
+});
