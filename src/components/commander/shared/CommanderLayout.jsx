@@ -9,6 +9,7 @@
  *   title            - page title for <Head> tag
  *   children         - page content
  *   renderGlobalHeader - optional renderer receiving { profileAvatar, onOpenMenu }
+ *   renderAccountMenu  - optional personal account menu actions receiving { role, closeMenu }
  *   headerExtra      - optional node or render function rendered directly above <PageHeaderSlot />
  *   headerStatusSlot - alias for headerExtra
  *   onChangeOwnPin   - optional callback rendering 'Change My PIN' in the slide-out menu for signed-in staff
@@ -119,6 +120,7 @@ export default function CommanderLayout({
   children,
   title,
   renderGlobalHeader,
+  renderAccountMenu,
   headerExtra,
   headerStatusSlot,
   onChangeOwnPin,
@@ -1615,6 +1617,10 @@ export default function CommanderLayout({
                     )}
                   </ClubNavItem>
                 );
+              })}
+              {staff?.role && typeof renderAccountMenu === 'function' && renderAccountMenu({
+                role: staff.role,
+                closeMenu: () => setMenuOpen(false),
               })}
               <div className="cmd-menu-divider" />
               <ClubNavItem
