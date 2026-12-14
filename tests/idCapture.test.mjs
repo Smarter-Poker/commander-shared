@@ -646,7 +646,9 @@ test('camera detection and overlay own their cleanup; failed frame capture and O
     assert.match(src, /video\.readyState < 2/);
     assert.match(src, /const pixelWidth = Math\.round\(w \* dpr\)/);
     assert.match(src, /const pixelHeight = Math\.round\(h \* dpr\)/);
-    assert.match(src, /frontReadAttemptedRef\.current = Boolean\(frontOutcome\?\.read\?\.ok\)/);
+    assert.match(src, /frontReadAttemptedRef\.current = scoreIdScan\(frontOutcome\?\.read\) >= COMPLETE_ID_SCAN_SCORE/);
+    assert.match(src, /supplementIdScanFromFront\(record, frontRead\)/);
+    assert.match(src, /completeScore: COMPLETE_ID_SCAN_SCORE/);
     assert.match(src, /full = frameFromVideo\(video\);[\s\S]*?if \(!full\) \{\s*capturingRef\.current = false;/);
     assert.match(src, /autoCaptureRef\.current = false;\s*setAutoCapture\(false\);\s*setBusy\(false\);\s*setPhase\('camera'\)/);
 });
