@@ -580,3 +580,73 @@ test('AddMemberModal fixes startCamera video mount race via useEffect([showCamer
     assert.match(applyBody, /if \(scannedSide === 'front' \|\| scannedSide === 'back'\)/);
     assert.match(applyBody, /setFlatbedSidesScanned\(\(prev\) => \(\{ \.\.\.prev, \[scannedSide\]: true \}\)\)/);
 });
+
+/** Exercise the actual acquisition callbacks with deferred synthetic streams. */
+function cameraCallbackHarness(src, getUserMedia) {
+    const stop = src.slice(src.indexOf('    const stopCamera ='), src.indexOf('    /** Every exit runs this.'));
+    const start = src.slice(src.indexOf('    const startCamera ='), src.indexOf('    // Advance session token'));
+    assert.ok(stop.includes('useCallback') && start.includes('useCallback'));
+    const ref = (current) => ({ current });
+    const refs = {
+        streamRef: ref(null), videoRef: ref({ srcObject: null, pause() {}, async play() {} }),
+        cameraGenerationRef: ref(0), cameraPendingRef: ref(null), capturingRef: ref(false),
+        sessionTokenRef: ref(1), mountedRef: ref(true), stableCountRef: ref(0),
+        smoothQuadRef: ref(null), lastQuadRef: ref(null),
+        timerRef: ref(17), rafRef: ref(19),
+    };
+    const noOp = () => {};
+    const build = new Function('refs', 'navigator', 'document', 'window', 'useCallback', 'setStability', 'setDetected', 'setCameraError', 'setStatus', 'clearTimeout', 'cancelAnimationFrame',
+        'const {' + Object.keys(refs).join(',') + '} = refs;\n' + stop + start + '\nreturn {startCamera, stopCamera};');
+    return { refs, ...build(refs, { mediaDevices: { getUserMedia } }, { hidden: false }, { isSecureContext: true }, (fn) => fn, noOp, noOp, noOp, noOp,
+        () => { throw new Error('stream restart cancelled detection'); },
+        () => { throw new Error('stream restart cancelled overlay'); }) };
+}
+
+test('tablet stream recovery keeps both frame loops alive, coalesces requests, and stops stale streams', async () => {
+    const deferred = [];
+    const h = cameraCallbackHarness(read(CAPTURE), () => new Promise((resolve) => deferred.push(resolve)));
+    function stream() {
+        const track = { stopped: 0, stop() { this.stopped++; } };
+        return { track, getTracks: () => [track] };
+    }
+    const initial = h.startCamera();
+    await h.startCamera();
+    assert.equal(deferred.length, 1, 'visibility during permission must not open a second camera');
+    const first = stream();
+    deferred[0](first);
+    await initial;
+    assert.equal(h.refs.videoRef.current.srcObject, first);
+    const restart = h.startCamera();
+    assert.equal(first.track.stopped, 1);
+    assert.equal(h.refs.timerRef.current, 17);
+    assert.equal(h.refs.rafRef.current, 19);
+    h.stopCamera();
+    const reopened = h.startCamera();
+    const stale = stream();
+    deferred[1](stale);
+    await restart;
+    assert.equal(stale.track.stopped, 1);
+    assert.equal(h.refs.videoRef.current.srcObject, null);
+    assert.notEqual(h.refs.cameraPendingRef.current, null, 'stale finally must not clear a newer request');
+    const fresh = stream();
+    deferred[2](fresh);
+    await reopened;
+    assert.equal(h.refs.videoRef.current.srcObject, fresh);
+    assert.equal(h.refs.cameraPendingRef.current, null);
+    h.stopCamera();
+    assert.equal(fresh.track.stopped, 1);
+    assert.equal(h.refs.videoRef.current.srcObject, null);
+});
+
+test('camera detection and overlay own their cleanup; failed frame capture and OCR can recover', () => {
+    const src = read(CAPTURE);
+    assert.match(src, /let timer = null;\s*const tick = async/);
+    assert.match(src, /let raf = null;\s*const draw = /);
+    assert.match(src, /cameraGenerationRef\.current !== generation/);
+    assert.match(src, /video\.readyState < 2/);
+    assert.match(src, /const pixelWidth = Math\.round\(w \* dpr\)/);
+    assert.match(src, /const pixelHeight = Math\.round\(h \* dpr\)/);
+    assert.match(src, /frontReadAttemptedRef\.current = Boolean\(frontOutcome\?\.read\?\.ok\)/);
+    assert.match(src, /full = frameFromVideo\(video\);[\s\S]*?if \(!full\) \{\s*capturingRef\.current = false;/);
+    assert.match(src, /autoCaptureRef\.current = false;\s*setAutoCapture\(false\);\s*setBusy\(false\);\s*setPhase\('camera'\)/);
+});
