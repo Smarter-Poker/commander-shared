@@ -25,7 +25,10 @@ test('the photo is read from profiles, never from OAuth user_metadata', () => {
   assert.match(lib, /from\('profiles'\)/);
   assert.match(lib, /avatar_url, arena_avatar_url, use_avatar_as_profile_pic/);
   assert.doesNotMatch(lib.replace(/\/\*[\s\S]*?\*\//g, ''), /user_metadata/);
-  assert.match(layout, /useHeaderPortrait\(supabase\)/);
+  // 2026-12-14: the layout passes a loader so the client is not in the first load.
+  assert.match(layout, /useHeaderPortrait\(loadSupabase\)/);
+  assert.match(layout, /const loadSupabase = \(\) => import\('\.\.\/\.\.\/\.\.\/lib\/supabase'\)/);
+  assert.doesNotMatch(layout, /^import \{ supabase \} from/m);
   assert.doesNotMatch(layout, /user_metadata\?\.avatar_url/);
 });
 

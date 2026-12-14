@@ -51,7 +51,7 @@ test('Commander global header uses the approved row with wired controls and live
   // which owns the profile-updated / smarter_poker_avatar_sync listeners.
   assert.match(layout, /width: 72%/);
   assert.match(layout, /border: 0\.5px solid/);
-  assert.match(layout, /useHeaderPortrait\(supabase\)/);
+  assert.match(layout, /useHeaderPortrait\(loadSupabase\)/);
   const portrait = readFileSync(join(root, 'src/lib/commander/headerPortrait.js'), 'utf8');
   assert.match(portrait, /profile-updated/);
   assert.match(portrait, /smarter_poker_avatar_sync/);

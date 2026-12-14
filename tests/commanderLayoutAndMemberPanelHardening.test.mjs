@@ -366,6 +366,8 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
   assert.match(logoutBlock, /fetch\('\/api\/commander\/admin\/pin-logout'/);
   assert.match(logoutBlock, /credentials:\s*'include'/);
   assert.match(logoutBlock, /keepalive:\s*true/);
+  // 2026-12-14: the Supabase client loads on demand (not in every staff screen's first load).
+  assert.match(logoutBlock, /const supabase = await loadSupabase\(\)\.catch\(\(\) => null\);/);
   assert.match(logoutBlock, /const \{ error \} = \(await supabase\?\.auth\?\.signOut\(\)\) \|\| \{\}/);
   assert.match(clearAllBlock, /localStorage\.removeItem\('smarter-poker-auth'\)/);
   assert.match(clearAllBlock, /localStorage\.removeItem\('smarter-poker-auth-backup'\)/);
@@ -464,13 +466,13 @@ test('CommanderLayout handleLogout enforces server pin-logout, signOut error rea
 
   const runner = new Function(
     'clearStaffOverride', 'broadcastAuthSyncEvent',
-    'signingOutRef', 'fetch', 'supabase', 'localStorage', 'sessionStorage', 'window', 'navigator', 'console',
+    'signingOutRef', 'fetch', 'loadSupabase', 'localStorage', 'sessionStorage', 'window', 'navigator', 'console',
     `return (async () => { ${sweepBlock}; ${clearAllBlock}; ${logoutBlock}; await handleLogout(); await handleLogout(); })();`,
   );
   await runner(
     () => { overrideClears += 1; },
     (type) => { broadcasts.push(type); },
-    signingOutRef, mockFetch, mockSupabase, localStore, sessionStore, mockWindow, mockNavigator, mockConsole,
+    signingOutRef, mockFetch, async () => mockSupabase, localStore, sessionStore, mockWindow, mockNavigator, mockConsole,
   );
 
   // Re-entrancy guard prevented duplicate pin-logout call
