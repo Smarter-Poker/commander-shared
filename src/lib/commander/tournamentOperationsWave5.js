@@ -406,7 +406,7 @@ export function computeMixedGameRotationState({
     unit_in_game: handInGame,
     units_per_game: perGame,
     units_remaining: handsRemaining,
-    orbit_label: `${games[gameIdx]} — Hand ${handInGame} of ${perGame} (Next: ${games[nextIdx]})`,
+    orbit_label: `${games[gameIdx]} — Hand ${handInGame} Of ${perGame} (Next: ${games[nextIdx]})`,
     games,
   };
 }
@@ -450,7 +450,7 @@ export function auditPhysicalChipInventory({
     shortfallByDenom[d] = shortfall;
     if (shortfall > 0) {
       sufficient = false;
-      adjustments.push(`Short ${shortfall.toLocaleString('en-US')} x T${d} Chips (Need ${reqWithBuffer.toLocaleString('en-US')}, Vault Has ${available.toLocaleString('en-US')})`);
+      adjustments.push(`Short ${shortfall.toLocaleString('en-US')} X T${d} Chips (Need ${reqWithBuffer.toLocaleString('en-US')}, Vault Has ${available.toLocaleString('en-US')})`);
     }
   }
 
@@ -544,7 +544,7 @@ export function buildSeatMoveNotifications(priorSeats = [], nextSeats = [], { ev
       to_table: Number(next.table_number) || 0,
       to_seat: Number(next.seat_number) || 0,
       zone_name: next.zone_name || 'Main Room',
-      message: `${eventLabel}: Move to Table ${next.table_number}, Seat ${next.seat_number}${next.zone_name ? ` (${next.zone_name})` : ''}.`,
+      message: `${eventLabel}: Move To Table ${next.table_number}, Seat ${next.seat_number}${next.zone_name ? ` (${next.zone_name})` : ''}.`,
     });
   }
 
@@ -750,11 +750,11 @@ export const TD_KEYBOARD_SHORTCUTS = [
 ];
 
 export const TD_VOICE_ANNOUNCEMENT_TEMPLATES = [
-  { id: 'shuffle_up', label: 'Shuffle Up And Deal', text: 'Players, take your seats. Dealers, shuffle up and deal.' },
-  { id: 'break_2m', label: 'Break In 2 Minutes', text: 'Attention players, color-up break begins in two minutes.' },
-  { id: 'hand_for_hand', label: 'Hand-For-Hand Active', text: 'We are now on the money bubble. Dealers, hold all decks for hand-for-hand play.' },
-  { id: 'in_the_money', label: 'In The Money', text: 'Congratulations players, you are officially in the money.' },
-  { id: 'bag_and_tag', label: 'Bag And Tag', text: 'Play has concluded for the flight. Please remain seated to verify and sign your chip bag.' },
+  { id: 'shuffle_up', label: 'Shuffle Up And Deal', text: 'Players, Take Your Seats. Dealers, Shuffle Up And Deal.' },
+  { id: 'break_2m', label: 'Break In 2 Minutes', text: 'Attention Players, Color-Up Break Begins In Two Minutes.' },
+  { id: 'hand_for_hand', label: 'Hand-For-Hand Active', text: 'We Are Now On The Money Bubble. Dealers, Hold All Decks For Hand-For-Hand Play.' },
+  { id: 'in_the_money', label: 'In The Money', text: 'Congratulations Players, You Are Officially In The Money.' },
+  { id: 'bag_and_tag', label: 'Bag And Tag', text: 'Play Has Concluded For The Flight. Please Remain Seated To Verify And Sign Your Chip Bag.' },
 ];
 
 export function reconcileOfflineMutationQueue(queue = []) {
@@ -1331,7 +1331,7 @@ export function buildWinnerPressAndSocialPack({
 
   const headline = `${winner.player_name} Wins ${tournamentName} At ${venueName} For ${winStr}`;
   const pressRelease = `${winner.player_name} topped a field of ${totalEntries} entries in the ${tournamentName} at ${venueName}, capturing the top prize of ${winStr} from a ${poolStr} prize pool after ${durLabel} of play.`;
-  const socialCaption = `Champion Crowned: ${winner.player_name} wins the ${tournamentName} (${totalEntries} entries, ${poolStr} prize pool) for ${winStr}!`;
+  const socialCaption = `Champion Crowned: ${winner.player_name} Wins The ${tournamentName} (${totalEntries} Entries, ${poolStr} Prize Pool) For ${winStr}!`;
 
   return {
     headline,
