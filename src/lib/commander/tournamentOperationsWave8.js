@@ -1052,11 +1052,11 @@ export function evaluateTournamentPreflightReadiness(contextInput) {
   const economicsReady = startingChips > 0 && buyin >= 0;
 
   const checks = [
-    { id: 'structure', label: 'Blind & Break Structure Valid', passed: structureValid, fix_hint: 'Add at least 3 valid blind levels with positive big blinds.' },
-    { id: 'tablets', label: 'Assigned Table Tablets Online', passed: tabletsReady, fix_hint: `Pair or wake ${Math.max(0, tablesAssigned - tabletsOnline)} table tablet(s).` },
-    { id: 'printers', label: 'Thermal Print Station Reachable', passed: printersReady, fix_hint: 'Verify Registration or Cage printer is online in Print Station.' },
-    { id: 'economics', label: 'Buy-In & Starting Stack Reconciled', passed: economicsReady, fix_hint: 'Set starting chips > 0 before opening registration.' },
-    { id: 'wall_tv', label: 'Wall TV Clock Display Paired', passed: wallTvPaired, fix_hint: 'Open Clock Display on room TV or pair via Displays.' },
+    { id: 'structure', label: 'Blind & Break Structure Valid', passed: structureValid, fix_hint: 'Add At Least 3 Valid Blind Levels With Positive Big Blinds.' },
+    { id: 'tablets', label: 'Assigned Table Tablets Online', passed: tabletsReady, fix_hint: `Pair Or Wake ${Math.max(0, tablesAssigned - tabletsOnline)} Table Tablet(s).` },
+    { id: 'printers', label: 'Thermal Print Station Reachable', passed: printersReady, fix_hint: 'Verify Registration Or Cage Printer Is Online In Print Station.' },
+    { id: 'economics', label: 'Buy-In & Starting Stack Reconciled', passed: economicsReady, fix_hint: 'Set Starting Chips > 0 Before Opening Registration.' },
+    { id: 'wall_tv', label: 'Wall TV Clock Display Paired', passed: wallTvPaired, fix_hint: 'Open Clock Display On Room TV Or Pair Via Displays.' },
   ];
 
   const passedCount = checks.filter((x) => x.passed).length;
