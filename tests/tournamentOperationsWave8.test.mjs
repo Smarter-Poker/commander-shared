@@ -31,7 +31,9 @@ test('Wave8: Signed event webhook emits deterministic signature and headers', ()
   const w2 = Wave8.buildTournamentWebhookEvent('final_table_reached', { id: 't1', name: 'Main' }, { remaining: 9 }, { signing_secret: 'sec-1', timestamp: '2026-05-15T20:00:00Z' });
   assert.equal(w1.signature, w2.signature);
   assert.equal(w1.headers['X-Commander-Event'], 'final_table_reached');
-  assert.ok(w1.signature.startsWith('sha256='));
+  assert.ok(w1.signature.startsWith('fnv1a64='));
+  const custom = Wave8.buildTournamentWebhookEvent('final_table_reached', { id: 't1' }, {}, { signature: 'sha256=deadbeef' });
+  assert.equal(custom.signature, 'sha256=deadbeef');
 });
 
 test('Wave8: IRS Form 5754 staking split computes per-recipient W-2G and backup withholding', () => {
@@ -164,4 +166,97 @@ test('Wave8: Seasonal series cloner, Early-Bird bubble protection, Satellite bri
   const pre = Wave8.evaluateTournamentPreflightReadiness({ blind_structure: [{ big_blind: 100 }, { big_blind: 200 }, { big_blind: 400 }], tables_assigned: 4, tablets_online: 4, printers_healthy: 1, wall_tv_paired: true, starting_chips: 20000, buyin_amount: 200 });
   assert.equal(pre.all_green, true);
   assert.equal(pre.ready_to_start, true);
+});
+
+test('Waves 6-8 Forensic Hardening Regressions: Hendon Mob, 5754 penny-exact, Velocity pre-start, Grand Prize reveal, TDA explicit hands, Toke empty pool, Chip Race 10S & Lifecycle unreachable filter', async () => {
+  const Wave6 = await import('../src/lib/commander/tournamentOperationsWave6.js');
+  const Wave7 = await import('../src/lib/commander/tournamentOperationsWave7.js');
+
+  // 1. Hendon Mob excludes $0 non-cashing eliminated players unless max_places explicitly set
+  const hm = Wave8.buildHendonMobResultsExport(
+    { name: 'Daily', buyin_amount: 100 },
+    [
+      { finish_position: 1, player_name: 'Winner', payout_amount: 1000 },
+      { finish_position: 12, player_name: 'NonCasher', payout_amount: 0 },
+    ]
+  );
+  assert.equal(hm.paid_places, 1);
+  assert.equal(hm.rows.length, 1);
+
+  // 2. Form 5754 3-way equal split sums penny-exact to gross_payout
+  const split3 = Wave8.computeForm5754StakingSplit(10000, 300, [
+    { name: 'P1', pct: 33.3333 },
+    { name: 'P2', pct: 33.3333 },
+    { name: 'P3', pct: 33.3334 },
+  ]);
+  const sumGross = Math.round(split3.splits.reduce((a, s) => a + s.gross_share, 0) * 100);
+  assert.equal(sumGross, 1000000);
+
+  // 3. Guarantee overlay velocity does not extrapolate pre-start (elapsed < 5 min)
+  const preStart = Wave8.computeGuaranteeOverlayVelocity({
+    guaranteed_pool: 20000,
+    buyin_to_pool: 200,
+    current_entries: 50,
+    late_reg_elapsed_minutes: 0,
+    late_reg_total_minutes: 180,
+  });
+  assert.equal(preStart.entries_per_hour, 0);
+  assert.equal(preStart.projected_final_entries, 50);
+
+  // 4. Mystery bounty grand prize reveal stays true even after the grand prize envelope is marked claimed
+  const mb = Wave8.computeMysteryBountyPodiumState(
+    [
+      { id: 'e1', amount: 25000, claimed: true, claimed_by: 'Alex' },
+      { id: 'e2', amount: 5000, claimed: false },
+    ],
+    { player_name: 'Alex', amount: 25000 }
+  );
+  assert.equal(mb.active_reveal.is_grand_prize, true);
+
+  // 5. TDA penalty preserves explicit missed_hands_total even when orbits > 0
+  const tda = Wave8.evaluateTdaPenaltyAndRuling(
+    [{ id: 'p1', player_name: 'Sam', penalty_type: '1_orbit', missed_hands_total: 6, missed_hands_served: 1 }],
+    { table_players: 9 }
+  );
+  assert.equal(tda.rulings[0].total_missed_hands, 6);
+  assert.equal(tda.rulings[0].remaining_missed_hands, 5);
+
+  // 6. Staff toke pool never double-allocates when staffLogs is empty
+  const emptyToke = Wave8.computeTournamentStaffTokePool(1000, [], { dealer_pool_pct: 0.75 });
+  assert.equal(emptyToke.dealer_pool + emptyToke.floor_pool, 1000);
+
+  // 7. Last Longer accepts promo_name alias
+  const ll = Wave8.evaluateLastLongerSidePromo(
+    { promo_name: 'Senior Last Longer', prize_amount: 500, enrolled_entry_ids: ['1', '2'] },
+    [{ id: '1', status: 'eliminated' }, { id: '2', status: 'active', player_name: 'Pat' }]
+  );
+  assert.equal(ll.promo_name, 'Senior Last Longer');
+
+  // 8. Chip Race parses 10S properly above 9S
+  const race = Wave6.computeChipRaceAudit({
+    retiringDenom: 25,
+    nextDenom: 100,
+    seats: [
+      { seat_number: 1, player_name: 'TenSpades', odd_chips: 2, drawn_cards: ['10S'] },
+      { seat_number: 2, player_name: 'NineSpades', odd_chips: 2, drawn_cards: ['9S'] },
+    ],
+  });
+  assert.equal(race.winners[0].player_name, 'TenSpades');
+  assert.equal(race.reconciled, true);
+
+  // 9. Embed snippet uses CSP-allowed /commander/displays/embed path
+  const embed = Wave6.buildClubScheduleEmbedSnippet({ venueId: 'v1' });
+  assert.ok(embed.iframe_url.includes('/commander/displays/embed'));
+
+  // 10. Lifecycle cadence excludes unreachable (channel: 'none') recipients
+  const cad = Wave7.buildTournamentLifecycleCadencePlan({
+    stageId: 'pre_event_24h',
+    localHour: 12,
+    recipients: [
+      { player_id: 'u1', player_name: 'Reachable', push_token: 'tok-1' },
+      { player_id: 'u2', player_name: 'Unreachable' },
+    ],
+  });
+  assert.equal(cad.eligible_count, 1);
+  assert.equal(cad.suppressed_count, 1);
 });
