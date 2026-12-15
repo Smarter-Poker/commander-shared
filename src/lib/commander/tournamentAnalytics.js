@@ -1831,4 +1831,14 @@ export {
   buildRealtimeFloorBroadcastPayload,
 } from './tournamentOperationsWave6.js';
 
+export {
+  LIFECYCLE_CADENCE_TEMPLATES,
+  buildTournamentLifecycleCadencePlan,
+  normalizeRfidFeatureTableSnapshot,
+  computeTournamentCompAccrual,
+  buildTabletKioskProvisioningProfile,
+  buildRollingSngSatellitePlan,
+  buildFloorWalkQuickQueue,
+} from './tournamentOperationsWave7.js';
+
 
