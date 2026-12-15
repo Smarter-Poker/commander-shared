@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import * as Wave3 from '../src/lib/commander/tournamentOperationsWave3.js';
 import * as Wave4 from '../src/lib/commander/tournamentOperationsWave4.js';
 import * as Wave5 from '../src/lib/commander/tournamentOperationsWave5.js';
+import * as Wave6 from '../src/lib/commander/tournamentOperationsWave6.js';
+import * as Wave7 from '../src/lib/commander/tournamentOperationsWave7.js';
+import * as Wave8 from '../src/lib/commander/tournamentOperationsWave8.js';
 
 function assertNoNaN(value, path = 'root') {
   if (typeof value === 'number') {
@@ -31,6 +34,9 @@ const WAVE_MODULES = [
   { name: 'Wave3', mod: Wave3 },
   { name: 'Wave4', mod: Wave4 },
   { name: 'Wave5', mod: Wave5 },
+  { name: 'Wave6', mod: Wave6 },
+  { name: 'Wave7', mod: Wave7 },
+  { name: 'Wave8', mod: Wave8 },
 ];
 
 test('Every exported function in Wave3, Wave4, and Wave5 is null/undefined/malformed-input safe with zero throws and zero NaN leaks', () => {
