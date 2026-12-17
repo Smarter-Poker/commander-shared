@@ -66,15 +66,15 @@ test('MemberDetailPanel uses Next.js useRouter and client-side navigation for al
 
     assert.match(
         panelSrc,
-        /navigateToRoute\(`\/commander\/cashier\?action=membership&member=\$\{encodeURIComponent\(formatMemberRouteName\(activeMember\)\)\}&member_id=\$\{encodeURIComponent\(activeMember\.id \?\? ''\)\}`\)/,
+        /navigateToRoute\(`\/commander\/cashier\?action=membership&member_id=\$\{encodeURIComponent\(activeMember\.id \?\? ''\)\}`\)/,
     );
     assert.match(
         panelSrc,
-        /navigateToRoute\(`\/commander\/cashier\?action=addtime&member=\$\{encodeURIComponent\(formatMemberRouteName\(activeMember\)\)\}&member_id=\$\{encodeURIComponent\(activeMember\.id \?\? ''\)\}`\)/,
+        /navigateToRoute\(`\/commander\/cashier\?action=addtime&member_id=\$\{encodeURIComponent\(activeMember\.id \?\? ''\)\}`\)/,
     );
     assert.match(
         panelSrc,
-        /navigateToRoute\(`\/commander\/comps\?member=\$\{encodeURIComponent\(formatMemberRouteName\(activeMember\)\)\}&member_id=\$\{encodeURIComponent\(activeMember\.id \?\? ''\)\}`\)/,
+        /navigateToRoute\(`\/commander\/comps\?member_id=\$\{encodeURIComponent\(activeMember\.id \?\? ''\)\}`\)/,
     );
 });
 
@@ -100,7 +100,7 @@ test('ScanMemberModal uses Next.js useRouter and client-side navigation for wait
 
     assert.match(waitlistBody, /navigateCommanderRoute\(\s*`\/commander\/waitlist\/desk\?member=\$\{encodeURIComponent\(name\)\}&member_id=\$\{encodeURIComponent\(member\.id\)\}`,\s*\{\s*router,\s*onNavigate\s*\}/);
     assert.match(profileBody, /navigateCommanderRoute\(\s*`\/commander\/members\/\$\{encodeURIComponent\(member\.id\)\}`,\s*\{\s*router,\s*onNavigate\s*\}/);
-    assert.match(cashierBody, /navigateCommanderRoute\(\s*`\/commander\/cashier\?action=addtime&member=\$\{encodeURIComponent\(name\)\}&member_id=\$\{encodeURIComponent\(member\.id\)\}`,\s*\{\s*router,\s*onNavigate\s*\}/);
+    assert.match(cashierBody, /navigateCommanderRoute\(\s*`\/commander\/cashier\?action=addtime&member_id=\$\{encodeURIComponent\(member\.id\)\}`,\s*\{\s*router,\s*onNavigate\s*\}/);
 });
 
 test('MemberDetailPanel and ScanMemberModal navigateCommanderRoute behavior covers router.push, onNavigate fallback, async rejection safety, and internal-route guard', async () => {
@@ -123,7 +123,7 @@ test('MemberDetailPanel and ScanMemberModal navigateCommanderRoute behavior cove
                 return Promise.resolve(true);
             },
         };
-        const target = '/commander/cashier?action=addtime&member=Phil%20Ivey&member_id=m-42';
+        const target = '/commander/cashier?action=addtime&member_id=m-42';
 
         // Default Next.js router.push path
         assert.equal(navigateCommanderRoute(target, { router }), true, `${label}: router.push should succeed`);
