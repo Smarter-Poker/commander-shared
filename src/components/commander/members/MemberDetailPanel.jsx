@@ -2209,7 +2209,7 @@ export default function MemberDetailPanel({
                                     {/* Club Status */}
                                     <button
                                         type="button"
-                                        onClick={() => navigateToRoute(`/commander/cashier?action=membership&member=${encodeURIComponent(formatMemberRouteName(activeMember))}&member_id=${encodeURIComponent(activeMember.id ?? '')}`)}
+                                        onClick={() => navigateToRoute(`/commander/cashier?action=membership&member_id=${encodeURIComponent(activeMember.id ?? '')}`)}
                                         className="bg-[#0A1829] rounded-lg p-3 text-center border border-[#445E77] hover:bg-[#132A42]/50 transition-colors cursor-pointer block w-full"
                                     >
                                         <div className="w-8 h-8 rounded-full mx-auto mb-2 flex items-center justify-center"
@@ -2227,7 +2227,7 @@ export default function MemberDetailPanel({
                                     {/* Available Time */}
                                     <button
                                         type="button"
-                                        onClick={() => navigateToRoute(`/commander/cashier?action=addtime&member=${encodeURIComponent(formatMemberRouteName(activeMember))}&member_id=${encodeURIComponent(activeMember.id ?? '')}`)}
+                                        onClick={() => navigateToRoute(`/commander/cashier?action=addtime&member_id=${encodeURIComponent(activeMember.id ?? '')}`)}
                                         className="bg-[#0A1829] rounded-lg p-3 text-center border border-[#445E77] hover:bg-[#132A42]/50 transition-colors cursor-pointer block w-full"
                                     >
                                         <div className="w-8 h-8 rounded-full mx-auto mb-2 flex items-center justify-center bg-[#1054AE]/20">
@@ -2242,7 +2242,7 @@ export default function MemberDetailPanel({
                                     {/* Comps Available */}
                                     <button
                                         type="button"
-                                        onClick={() => navigateToRoute(`/commander/comps?member=${encodeURIComponent(formatMemberRouteName(activeMember))}&member_id=${encodeURIComponent(activeMember.id ?? '')}`)}
+                                        onClick={() => navigateToRoute(`/commander/comps?member_id=${encodeURIComponent(activeMember.id ?? '')}`)}
                                         className="bg-[#0A1829] rounded-lg p-3 text-center border border-[#445E77] hover:bg-[#132A42]/50 transition-colors cursor-pointer block w-full"
                                     >
                                         <div className="w-8 h-8 rounded-full mx-auto mb-2 flex items-center justify-center bg-[#0C55C0]/20">
