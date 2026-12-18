@@ -558,8 +558,11 @@ test('MemberDetailPanel enforces strictly 4-digit PINs, touch 0-9 keypad on both
   assert.match(panelSrc, /data-testid="member-detail-id-view-pin-clear"/);
   assert.match(panelSrc, /data-testid="member-detail-id-view-pin-backspace"/);
   assert.match(panelSrc, /disabled=\{idViewPinLoading \|\| !isValidStaffPin\(idViewPin\)\}/);
-  assert.match(panelSrc, /window\.addEventListener\('keydown', onPinModalKeyDown\)/);
-  assert.match(panelSrc, /window\.removeEventListener\('keydown', onPinModalKeyDown\)/);
+  // The digits go through the one PIN keyboard; only Escape is the panel's own (2026-12-18).
+  assert.match(panelSrc, /usePinPadKeys\(\{\s*active: showPinModal,\s*busy: pinLoading,/);
+  assert.match(panelSrc, /data-testid="member-detail-pin-keypad" \{\.\.\.PIN_PAD_KEYS\}/);
+  assert.doesNotMatch(panelSrc, /\.test\(e\.key\)/);
+  assert.match(panelSrc, /window\.addEventListener\(HARDWARE_SCAN_EVENT, clearPins\)/);
   assert.match(panelSrc, /maxLength=\{4\}/);
   assert.doesNotMatch(panelSrc, /maxLength=\{6\}/);
 
