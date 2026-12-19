@@ -121,10 +121,10 @@ test('smsStatusCallbackUrl defaults to canonical smarter.poker Twilio status web
   try {
     delete process.env.TWILIO_STATUS_CALLBACK_URL;
     delete process.env.NEXT_PUBLIC_SITE_URL;
-    assert.equal(smsStatusCallbackUrl(), 'https://smarter.poker/api/webhooks/twilio/sms-status');
+    assert.equal(smsStatusCallbackUrl(), 'https://smarter.poker/api/webhooks/twilio-status');
 
     process.env.NEXT_PUBLIC_SITE_URL = 'https://staging.smarter.poker/';
-    assert.equal(smsStatusCallbackUrl(), 'https://staging.smarter.poker/api/webhooks/twilio/sms-status');
+    assert.equal(smsStatusCallbackUrl(), 'https://staging.smarter.poker/api/webhooks/twilio-status');
 
     process.env.TWILIO_STATUS_CALLBACK_URL = 'https://custom.example/hook';
     assert.equal(smsStatusCallbackUrl(), 'https://custom.example/hook');
