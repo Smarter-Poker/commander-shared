@@ -591,7 +591,7 @@ function cameraCallbackHarness(src, getUserMedia) {
         streamRef: ref(null), videoRef: ref({ srcObject: null, pause() {}, async play() {} }),
         cameraGenerationRef: ref(0), cameraPendingRef: ref(null), capturingRef: ref(false),
         sessionTokenRef: ref(1), mountedRef: ref(true), stableCountRef: ref(0),
-        smoothQuadRef: ref(null), lastQuadRef: ref(null),
+        smoothQuadRef: ref(null), lastQuadRef: ref(null), retriedRef: ref(false),
         timerRef: ref(17), rafRef: ref(19),
     };
     const noOp = () => {};
@@ -651,4 +651,44 @@ test('camera detection and overlay own their cleanup; failed frame capture and O
     assert.match(src, /completeScore: COMPLETE_ID_SCAN_SCORE/);
     assert.match(src, /full = frameFromVideo\(video\);[\s\S]*?if \(!full\) \{\s*capturingRef\.current = false;/);
     assert.match(src, /autoCaptureRef\.current = false;\s*setAutoCapture\(false\);\s*setBusy\(false\);\s*setPhase\('camera'\)/);
+});
+
+// ---------------------------------------------------------------------------
+// NO DEAD BUTTONS (2026-12-22)
+//
+// Reported from a desk Mac with no camera: "Try Again" and "Enter By Hand" both
+// did nothing. Try Again only cleared the error, so the same missing camera was
+// asked for and the same words redrawn. Enter By Hand only closed the window.
+// ---------------------------------------------------------------------------
+
+test('Try Again looks at what is plugged in now and says so when there is still no camera', () => {
+    const src = code(CAPTURE);
+    assert.match(src, /<button onClick=\{handleTryAgain\}/, 'Try Again must run the real check');
+    assert.doesNotMatch(src, /<button onClick=\{\(\) => setCameraError\(null\)\}/, 'clearing the error alone is the dead button');
+    const body = src.slice(src.indexOf('const handleTryAgain'), src.indexOf('const startCamera = useCallback'));
+    assert.match(body, /await md\.enumerateDevices\(\)/, 'it must list the devices again');
+    assert.match(body, /d\.kind === 'videoinput'/, 'and count cameras only');
+    assert.match(body, /count === 0[\s\S]*setCameraError\(\{ title: STILL_NO_CAMERA_TITLE, body: STILL_NO_CAMERA_BODY \}\)/);
+    assert.match(body, /sessionTokenRef\.current !== token\) return;/, 'a window closed mid-check must not be redrawn');
+    assert.match(src, /STILL_NO_CAMERA_TITLE = 'Still No Camera'/);
+    for (const words of ['Camera Access Still Blocked', 'Camera Still In Use', 'Camera Still Unavailable']) {
+        assert.ok(src.includes(words), `a second failure must read differently: ${words}`);
+    }
+});
+
+test('Enter By Hand hands over to the parent form, and still closes for a parent without one', () => {
+    const src = code(CAPTURE);
+    assert.match(src, /onEnterByHand,/, 'the prop must exist');
+    assert.match(src, /<button onClick=\{handleEnterByHand\}/);
+    assert.match(src, /const handleEnterByHand = useCallback\(\(\) => \{\s*handleClose\(\);\s*if \(typeof onEnterByHand === 'function'\) onEnterByHand\(\);/,
+        'close first (camera and pixels released), then hand over');
+});
+
+test('the member detail panel gives the capture a scanner route and a by-hand route', () => {
+    const src = code(DETAIL);
+    assert.match(src, /onOpenIdScanner = null,/);
+    const mount = src.slice(src.lastIndexOf('<IdCaptureModal'));
+    assert.match(mount, /onUseHardwareScanner=\{typeof onOpenIdScanner === 'function'/);
+    assert.match(mount, /onEnterByHand=\{typeof onOpenIdScanner === 'function' \? \(\) => onOpenIdScanner\(activeMember\) : startEdit\}/,
+        'without a scanner window, by hand opens the edit form this panel already has');
 });
