@@ -23,6 +23,9 @@ test('one press sends one review', () => {
 });
 
 test('the form asks only for values the reviews table stores', () => {
-  assert.doesNotMatch(source, /game_quality|host_rating|location_rating/);
-  assert.match(submit, /onSubmit\?\.\(\{ rating, review_text: /);
+  // The columns of commander_home_game_reviews (Club Arena 20261222220624).
+  // Commander's homeGameReviews test proves its route stores each of them.
+  const keys = [...source.matchAll(/key: '(\w+)'/g)].map((m) => m[1]);
+  assert.deepEqual(keys, ['game_quality', 'host_rating', 'location_rating']);
+  assert.match(submit, /onSubmit\?\.\(\{ rating, \.\.\.Object\.fromEntries\(Object\.entries\(categories\)\.filter\(\(\[, stars\]\) => stars > 0\)\), review_text: /);
 });
