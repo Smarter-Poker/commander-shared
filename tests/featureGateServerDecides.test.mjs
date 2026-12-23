@@ -17,8 +17,11 @@
 // These run the real function against a device full of forged VIP values.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const SHARED_GATE = 'src/lib/gates/premiumFeatureGate.js';
 const code = (rel) => read(rel)
