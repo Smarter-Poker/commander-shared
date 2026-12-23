@@ -6,7 +6,7 @@
 
 import { supabase } from '../supabase';
 import { busEmit } from '../../engine/EventBus';
-import { writeVipProof, readVipProof, clearVipProof } from './vipCache';
+import { writeVipProof } from './vipCache';
 
 // A person's Diamond balance is readable only by them and platform staff
 // (decided 2026-09-30): `authenticated` has no SELECT grant on
@@ -22,193 +22,107 @@ async function readOwnVipAndDiamonds(userId) {
     return { data: { is_vip: row.is_vip, diamonds: row.diamonds }, error: null };
 }
 
+/** Where the server answers the gate question. Served by World Hub. */
+export const FEATURE_ACCESS_ROUTE = '/api/gates/feature-access';
+
+const ACCESS_ATTEMPTS = 3;
+const ACCESS_TIMEOUT_MS = 6000;
+const ACCESS_RETRY_WAIT_MS = 700;
+
+function readSessionToken() {
+    try {
+        if (typeof localStorage === 'undefined') return null;
+        return JSON.parse(localStorage.getItem('smarter-poker-auth') || '{}').access_token || null;
+    } catch (_) {
+        return null;
+    }
+}
+
 /**
- * Check if user has access to a premium feature
+ * Check if user has access to a premium feature.
  *
  * ═══════════════════════════════════════════════════════════════════════════
- * SECURITY (2026-08-05): this function used to consult
- * localStorage['sp-vip-status'] BEFORE any network call and return
- * hasAccess:true on a bare string match. That made every premium feature on
- * the platform a one-line devtools command:
- *     localStorage.setItem('sp-vip-status', 'true')
- * The cache is now consulted only on the failure path, is bound to the user
- * id, expires after 24h, and anything it grants is flagged `degraded: true`.
- * The server answer always wins whenever the server is reachable.
+ * THE SERVER DECIDES. NOTHING SAVED ON THE DEVICE CAN (2026-12-22).
+ *
+ * History of this function:
+ *   - Before 2026-08-05 it read localStorage['sp-vip-status'] first and
+ *     returned hasAccess:true on a string match.
+ *   - 2026-08-05 moved the cache to the failure path, bound it to the user id
+ *     and gave it 24 hours ("degraded"). That left the same door open one step
+ *     further in: block the two requests in devtools, write `sp-vip-proof`, and
+ *     the gate opened. It also read `is_vip` with no expiry check and read the
+ *     pass table through the browser client.
+ *
+ * It now asks one authenticated route, FEATURE_ACCESS_ROUTE, which runs the
+ * same checks in the same order as the API routes (VIP with expiry, then an
+ * unexpired `daily_unlock_all` pass, then a pass for this feature).
+ *
+ * Three outcomes:
+ *   hasAccess: true                  the server said yes
+ *   hasAccess: false                 the server said no
+ *   hasAccess: false, unknown: true  the server did not answer
+ *
+ * `unknown` is never a yes and never a no. A caller must offer Try Again: not
+ * a paywall (a paying VIP on a slow connection is not "not VIP") and not the
+ * feature (a failed read is not a pass). The cache in vipCache.js is written
+ * here for badges only and is never read here.
  * ═══════════════════════════════════════════════════════════════════════════
  *
- * @param {string} userId - User UUID
+ * @param {string} userId - User UUID. Only says "somebody is signed in": the
+ *   server identifies the caller from their session and never from this value.
  * @param {string} featureKey - Feature identifier (e.g., 'bankroll_pro', 'poker_near_me', 'personal_assistant')
- * @returns {Promise<{hasAccess: boolean, isVip: boolean, expiresAt: Date|null, diamonds: number, degraded?: boolean}>}
+ * @returns {Promise<{hasAccess: boolean, isVip: boolean, expiresAt: Date|null, diamonds: number, isDailyUnlock?: boolean, unknown?: boolean, error?: string}>}
  */
 export async function checkFeatureAccess(userId, featureKey) {
     if (!userId) return { hasAccess: false, isVip: false, expiresAt: null, diamonds: 0 };
 
-    // Ensure Supabase session is ready before querying
-    let sessionUserId = null;
-    try {
-        const session = { access_token: JSON.parse(localStorage.getItem('smarter-poker-auth') || '{}').access_token };
-        sessionUserId = session?.user?.id;
-        if (!sessionUserId) {
-            console.warn('[FeatureGate] No active Supabase session - waiting for auth...');
-            // Wait briefly for session to establish (common on page load)
-            await new Promise(r => setTimeout(r, 500));
-            const retrySession = { access_token: JSON.parse(localStorage.getItem('smarter-poker-auth') || '{}').access_token };
-            sessionUserId = retrySession?.user?.id;
-        }
-    } catch (e) {
-        console.warn('[FeatureGate] Session check failed:', e);
-    }
+    const url = `${FEATURE_ACCESS_ROUTE}?featureKey=${encodeURIComponent(String(featureKey || ''))}`;
 
-    // Fetch profile with error handling + retry
-    let profile = null;
-    let fetchError = null;
-
-    const fetchProfile = async () => {
-        const { data, error } = await readOwnVipAndDiamonds(userId);
-        if (error) {
-            console.warn('[FeatureGate] Profile fetch error:', error.message, '| userId:', userId);
-            return { data: null, error };
-        }
-        return { data, error: null };
-    };
-
-    // First attempt
-    const result1 = await fetchProfile();
-    if (result1.data) {
-        profile = result1.data;
-    } else {
-        // Retry once after a short delay (auth may have just initialized)
-        console.warn('[FeatureGate] Retrying profile fetch after 1s delay...');
-        await new Promise(r => setTimeout(r, 1000));
-        const result2 = await fetchProfile();
-        if (result2.data) {
-            profile = result2.data;
-        } else {
-            fetchError = result2.error;
-        }
-    }
-
-    // If profile fetch totally failed, try server-side VIP bridge as last resort
-    if (!profile) {
-        console.warn('[FeatureGate] CRITICAL: Could not fetch profile for userId:', userId, '| Error:', fetchError?.message);
-        // ═══════════════════════════════════════════════════════════════════
-        // HARDENED: Server-side fallback via /api/vip/check-status
-        // Uses Supabase service role key (bypasses RLS) - will succeed even
-        // when client-side auth/session is not ready
-        // ═══════════════════════════════════════════════════════════════════
+    for (let attempt = 0; attempt < ACCESS_ATTEMPTS; attempt++) {
+        if (attempt > 0) await new Promise((r) => setTimeout(r, ACCESS_RETRY_WAIT_MS * attempt));
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), ACCESS_TIMEOUT_MS) : null;
         try {
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 5000);
-            // Try to include session token for authenticated call
             const headers = {};
-            try {
-                const session = { access_token: JSON.parse(localStorage.getItem('smarter-poker-auth') || '{}').access_token };
-                if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
-            } catch (_) { console.warn('[App] Handled exception:', _?.message || _); }
-            const resp = await fetch(`/api/vip/check-status?userId=${userId}`, { signal: controller.signal, headers });
-            clearTimeout(timeoutId);
-            if (resp.ok) {
-                const vipData = await resp.json();
-                // The server answered. Its answer is authoritative in BOTH
-                // directions - a "no" here must clear the cache, otherwise a
-                // lapsed VIP keeps their offline fallback alive forever.
-                writeVipProof(userId, vipData.isVip === true);
-                if (vipData.isVip) {
-                    console.debug('[FeatureGate] Server-side fallback confirmed VIP for userId:', userId);
-                    return { hasAccess: true, isVip: true, expiresAt: null, diamonds: vipData.diamonds || 0 };
-                }
-                return { hasAccess: false, isVip: false, expiresAt: null, diamonds: vipData.diamonds || 0 };
+            const token = readSessionToken();
+            if (token) headers.Authorization = `Bearer ${token}`;
+            const resp = await fetch(url, { headers, cache: 'no-store', signal: controller?.signal });
+            if (!resp.ok) {
+                // 401 while the session is still settling, 429, 503: the
+                // server has not answered the question yet. Ask again.
+                console.warn('[FeatureGate] access check not answered:', resp.status);
+                continue;
             }
-        } catch (fallbackErr) {
-            console.warn('[FeatureGate] Server-side VIP fallback also failed:', fallbackErr.message);
+            const body = await resp.json();
+            if (!body || (body.status !== 'granted' && body.status !== 'denied')) continue;
+
+            const isVip = body.isVip === true;
+            const hasAccess = body.status === 'granted' && body.hasAccess === true;
+            // Badge hint for the next page load. Written from a server answer,
+            // read by nothing that decides access.
+            writeVipProof(userId, isVip);
+            return {
+                hasAccess,
+                isVip: hasAccess && isVip,
+                isDailyUnlock: hasAccess && body.reason === 'daily-pass',
+                // A pass shows a countdown. VIP does not.
+                expiresAt: hasAccess && !isVip && body.expiresAt ? new Date(body.expiresAt) : null,
+                diamonds: Number.isFinite(body.diamonds) ? body.diamonds : 0,
+            };
+        } catch (e) {
+            console.warn('[FeatureGate] access check failed:', e?.message || e);
+        } finally {
+            if (timer) clearTimeout(timer);
         }
-
-        // ═══════════════════════════════════════════════════════════════════
-        // DEGRADED FALLBACK - every server path has now failed.
-        // Only here may the local cache speak, and only for a non-expired
-        // entry this same user id verified earlier. `degraded: true` marks the
-        // result as unverified so callers can refuse to act on it for anything
-        // that spends money or mints diamonds.
-        // ═══════════════════════════════════════════════════════════════════
-        if (readVipProof(userId)) {
-            console.warn('[FeatureGate] Server unreachable - honouring cached VIP (degraded, unverified) for userId:', userId);
-            return { hasAccess: true, isVip: true, expiresAt: null, diamonds: 0, degraded: true };
-        }
-        return { hasAccess: false, isVip: false, expiresAt: null, diamonds: 0, error: 'Profile Fetch Failed' };
-    }
-
-    console.debug('[FeatureGate] Profile loaded - diamonds:', profile.diamonds, '| is_vip:', profile.is_vip);
-
-    // VIP users get unlimited access
-    if (profile.is_vip) {
-        // Server-verified answer - safe to record as an offline fallback.
-        writeVipProof(userId, true);
-        return { hasAccess: true, isVip: true, expiresAt: null, diamonds: profile.diamonds || 0 };
-    }
-
-    // Server-verified NOT VIP. Drop any stale fallback so an expired or
-    // revoked membership cannot keep granting access offline.
-    clearVipProof();
-
-    const now = new Date().toISOString();
-
-    // ═══════════════════════════════════════════════════════════════════
-    // DAILY UNLOCK ALL: Check for active universal day pass (150 💎)
-    // This grants access to ALL gated features for 24 hours
-    // ═══════════════════════════════════════════════════════════════════
-    const { data: universalPass, error: universalError } = await supabase
-        .from('premium_feature_access')
-        .select('expires_at')
-        .eq('user_id', userId)
-        .eq('feature_key', 'daily_unlock_all')
-        .gt('expires_at', now)
-        .order('expires_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-    if (universalError) {
-        console.warn('[FeatureGate] Universal pass check error:', universalError.message);
-    }
-
-    if (universalPass) {
-        return {
-            hasAccess: true,
-            isVip: false,
-            isDailyUnlock: true,
-            expiresAt: new Date(universalPass.expires_at),
-            diamonds: profile.diamonds || 0
-        };
-    }
-
-    // Check for active individual feature day pass
-    const { data: access, error: accessError } = await supabase
-        .from('premium_feature_access')
-        .select('expires_at')
-        .eq('user_id', userId)
-        .eq('feature_key', featureKey)
-        .gt('expires_at', now)
-        .order('expires_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-    if (accessError) {
-        console.warn('[FeatureGate] Access check error:', accessError.message);
-    }
-
-    if (access) {
-        return {
-            hasAccess: true,
-            isVip: false,
-            expiresAt: new Date(access.expires_at),
-            diamonds: profile.diamonds || 0
-        };
     }
 
     return {
         hasAccess: false,
         isVip: false,
         expiresAt: null,
-        diamonds: profile.diamonds || 0
+        diamonds: 0,
+        unknown: true,
+        error: 'Access Check Unavailable',
     };
 }
 
@@ -334,7 +248,8 @@ export const FEATURE_CONFIG = {
     bankroll_pro: { cost: 25, label: 'Bankroll Manager Pro', durationHours: 24 },
     poker_near_me: { cost: 25, label: 'Poker Near Me Pro', durationHours: 24 },
     personal_assistant: { cost: 100, label: 'Personal Assistant', durationHours: 24 },
-    lives: { cost: 25, label: 'Lives', durationHours: 24 },
+    // Watching Lives is free (2026-12-22). This pass covers going live and live chat.
+    lives: { cost: 25, label: 'Go Live And Live Chat', durationHours: 24 },
     gto_training: { cost: 25, label: 'GTO Training', durationHours: 24 },
     trivia_pvp: { cost: 25, label: 'PvP Trivia Battles', durationHours: 24 },
     custom_avatar: { cost: 25, label: 'Custom Avatar Builder', durationHours: 24 },
