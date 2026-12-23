@@ -17,8 +17,11 @@
 // These run the real function against a device full of forged VIP values.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 const SHARED_GATE = 'src/lib/gates/premiumFeatureGate.js';
 const code = (rel) => read(rel)
@@ -40,7 +43,7 @@ test('the gate module never reads the VIP cache or auth metadata', () => {
 function loadCheckFeatureAccess({ fetchImpl, storage, proofWrites }) {
     const src = read(SHARED_GATE);
     const start = src.indexOf('export const FEATURE_ACCESS_ROUTE');
-    const end = src.indexOf('/**\n * Purchase day-pass access to a premium feature');
+    const end = src.indexOf('/** The request id of a purchase nobody has answered yet');
     assert.ok(start > 0 && end > start, 'checkFeatureAccess block not found');
     const body = src.slice(start, end).replace(/^export /gm, '');
     const reads = [];
@@ -159,4 +162,23 @@ test('a malformed 200 is not a yes', async () => {
     const result = await checkFeatureAccess(USER, 'bankroll_pro');
     assert.equal(result.hasAccess, false);
     assert.equal(result.unknown, true);
+});
+
+test('no shared browser code debits Diamonds, writes a pass, grants VIP or holds a pass price', () => {
+    const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+        const p = path.join(dir, e.name);
+        return e.isDirectory() ? walk(p) : /\.(js|jsx|ts|tsx|mjs)$/.test(e.name) ? [p] : [];
+    });
+    const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+    const files = walk(path.join(ROOT, 'src'));
+    assert.ok(files.length > 50);
+    const offenders = files.filter((f) => {
+        const src = strip(fs.readFileSync(f, 'utf8'));
+        return /['"`](?:deduct_diamonds|add_diamonds_to_balance|award_diamonds)['"`]/.test(src)
+            || /from\(\s*['"`]premium_feature_access['"`]\s*\)\s*\.\s*(?:insert|upsert|update|delete)\s*\(/.test(src);
+    });
+    assert.deepEqual(offenders, [], 'the server sells a pass: POST /api/gates/purchase-pass');
+    const gate = strip(read(SHARED_GATE));
+    assert.doesNotMatch(gate, /purchaseVipWithDiamonds|VIP_DIAMOND_COST|DAILY_UNLOCK_ALL_COST|\bis_vip\b/);
+    assert.doesNotMatch(gate.slice(gate.indexOf('export const FEATURE_CONFIG')), /cost: \d/);
 });
