@@ -134,7 +134,7 @@ function newRequestId() {
 }
 
 /**
- * Buy a 24-hour pass.
+ * Buy a pass. How long it runs is the server's answer (`durationHours`).
  *
  * THE SERVER SELLS THE PASS (2026-12-23). This used to debit the Diamonds from
  * the browser with a price the browser chose, insert the pass row itself and
@@ -147,8 +147,8 @@ function newRequestId() {
  * about the same purchase and cannot charge twice.
  *
  * @param {string} userId - User UUID. Only says "somebody is signed in".
- * @param {string} featureKey - Pass key (e.g. 'bankroll_pro', 'daily_unlock_all')
- * @returns {Promise<{success: boolean, cost?: number, expiresAt?: Date, newBalance?: number, code?: string, alreadyHasAccess?: boolean, unconfirmed?: boolean, error?: string}>}
+ * @param {string} featureKey - Pass key (e.g. 'bankroll_pro', 'daily_unlock_all', 'weekly_unlock_all')
+ * @returns {Promise<{success: boolean, cost?: number, durationHours?: number, expiresAt?: Date, newBalance?: number, code?: string, alreadyHasAccess?: boolean, unconfirmed?: boolean, error?: string}>}
  */
 export async function purchaseFeatureAccess(userId, featureKey) {
     if (!userId) return { success: false, error: 'Please Sign In First' };
@@ -201,7 +201,7 @@ export async function purchaseFeatureAccess(userId, featureKey) {
     }
 
     // 🚌 BUS EVENT: Notify the EventBus of diamond spend + feature access change
-    busEmit.diamondsSpent(body.cost, `${featureKey} Day Pass`);
+    busEmit.diamondsSpent(body.cost, `${featureKey} ${body.durationHours > 24 ? `${body.durationHours / 24}-Day` : 'Day'} Pass`);
     if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('feature-access-changed', { detail: { featureKey } }));
     }
@@ -209,6 +209,7 @@ export async function purchaseFeatureAccess(userId, featureKey) {
     return {
         success: true,
         cost: body.cost,
+        durationHours: body.durationHours,
         expiresAt: body.expiresAt ? new Date(body.expiresAt) : undefined,
         newBalance: body.balance,
     };
@@ -270,4 +271,13 @@ export async function checkDailyUnlockAll(userId) {
  */
 export async function purchaseDailyUnlockAll(userId) {
     return purchaseFeatureAccess(userId, 'daily_unlock_all');
+}
+
+/**
+ * Buy the 7-day pass for ALL features. The server writes it under
+ * 'daily_unlock_all', so everything the 24-hour pass opens, this opens.
+ * @param {string} userId - User UUID
+ */
+export async function purchaseWeeklyUnlockAll(userId) {
+    return purchaseFeatureAccess(userId, 'weekly_unlock_all');
 }

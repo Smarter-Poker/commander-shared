@@ -182,3 +182,10 @@ test('no shared browser code debits Diamonds, writes a pass, grants VIP or holds
     assert.doesNotMatch(gate, /purchaseVipWithDiamonds|VIP_DIAMOND_COST|DAILY_UNLOCK_ALL_COST|\bis_vip\b/);
     assert.doesNotMatch(gate.slice(gate.indexOf('export const FEATURE_CONFIG')), /cost: \d/);
 });
+
+test('the week pass is the same server purchase, and its length is the server answer', () => {
+    const gate = read(SHARED_GATE);
+    assert.match(gate, /export async function purchaseWeeklyUnlockAll\(userId\) \{\s+return purchaseFeatureAccess\(userId, 'weekly_unlock_all'\);\s+\}/);
+    assert.match(gate, /durationHours: body\.durationHours,/);
+    assert.doesNotMatch(gate, /168|\b600\b/, 'a pass length or price is typed in the browser');
+});
