@@ -1532,15 +1532,15 @@ export default function CommanderLayout({
               className="cmd-status-banner"
               data-testid="live-shift-billing-grace-banner"
               style={{
-                background: 'linear-gradient(90deg, rgba(34, 211, 238,0.18), rgba(217,119,6,0.18))',
-                borderBottom: '1px solid rgba(34, 211, 238,0.4)',
+                background: 'var(--sd-navy, #102238)',
+                borderBottom: '1px solid var(--sd-line, #445e77)',
                 padding: '8px 16px',
                 display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between', flexWrap: 'wrap',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <AlertTriangle size={16} style={{ color: '#22D3EE', flexShrink: 0 }} />
-                <span style={{ fontSize: 12, color: '#FDE68A', fontWeight: 600 }}>
+                <AlertTriangle size={16} style={{ color: 'var(--sd-danger-ink, #EF4444)', flexShrink: 0 }} />
+                <span style={{ fontSize: 12, color: 'var(--sd-text, #F2F7FF)', fontWeight: 600 }}>
                   {shiftBilling.inGrace
                     ? `Subscription Past Due - 72h Live-Shift Protection Active (${hrsLeft}h Remaining). Cashier, Tournaments, And Close-Day Stay Open.`
                     : 'Subscription Renewal Required - Protected Live-Shift Surfaces Remain Accessible Until Shift Close.'}
