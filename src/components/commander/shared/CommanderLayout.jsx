@@ -25,7 +25,7 @@ import CommanderErrorBoundary from './CommanderErrorBoundary';
 import PageHeaderSlot from './PageHeaderSlot';
 import FloorCallAlert from './FloorCallAlert';
 import ThemeModeToggle from './ThemeModeToggle';
-import { isPersonalHomeHost, homeHostMenuItem, canAccessRoute, getTierConfig, getMinimumTier, hasFeature, NAV_ROUTE_FEATURES } from '../../../lib/commander/tierConfig';
+import { isPersonalHomeHost, homeHostMenuItem, canAccessRoute, getTierConfig, getMinimumTier, hasFeature, NAV_ROUTE_FEATURES, evaluateSubscriptionLiveShiftAccess } from '../../../lib/commander/tierConfig';
 import { saveStaffOverride, readStaffOverride, clearStaffOverride } from '../../../lib/commander/staffOverride';
 import { canRoleAccessRoute, sensitiveRootFor } from '../../../lib/commander/roleAccess';
 import { resolveRouteGate, isPublicDocOrSetupRoute, SECURITY_GATE_STORAGE_KEY, SUBSCRIPTION_UPDATED_EVENT } from '../../../lib/commander/routeGate';
@@ -167,6 +167,8 @@ export default function CommanderLayout({
   const [clubPageId, setClubPageId] = useState(null); // Set when venue has an existing club page
   const [showUpgradeModal, setShowUpgradeModal] = useState(null); // null or { label, requiredTier }
   const [currentTier, setCurrentTier] = useState('home_game');
+  const [subStatus, setSubStatus] = useState('active');
+  const [subPastDueSince, setSubPastDueSince] = useState(null);
   // False until this device has a recorded plan. A room whose plan is not
   // recorded keeps every page (never lock a paying room out on a guess).
   const [tierKnown, setTierKnown] = useState(false);
@@ -267,6 +269,8 @@ export default function CommanderLayout({
       const sub = JSON.parse(localStorage.getItem('commander_subscription') || '{}');
       if (sub.tier) { setCurrentTier(sub.tier); setTierKnown(true); }
       else { setTierKnown(false); }
+      setSubStatus(sub.status || 'active');
+      setSubPastDueSince(sub.past_due_since || sub.updated_at || null);
     } catch (e) { console.warn('[App] Handled exception:', e); }
   };
 
@@ -1513,6 +1517,47 @@ export default function CommanderLayout({
         )}
 
         {/* ── GLOBAL HEADER BAR ── */}
+        {/* ── 72-HOUR LIVE-SHIFT BILLING GRACE BANNER ── */}
+        {(() => {
+          const shiftBilling = evaluateSubscriptionLiveShiftAccess({
+            subscriptionStatus: subStatus,
+            pastDueSince: subPastDueSince,
+            route: router.pathname,
+          });
+          if (!shiftBilling.showBillingBanner) return null;
+          const hrsLeft = Math.max(0, Math.ceil((shiftBilling.graceRemainingMs || 0) / 3600000));
+          const canManageBilling = /^(owner|manager|admin)$/i.test(staff?.role || '');
+          return (
+            <div
+              className="cmd-status-banner"
+              data-testid="live-shift-billing-grace-banner"
+              style={{
+                background: 'linear-gradient(90deg, rgba(34, 211, 238,0.18), rgba(217,119,6,0.18))',
+                borderBottom: '1px solid rgba(34, 211, 238,0.4)',
+                padding: '8px 16px',
+                display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between', flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <AlertTriangle size={16} style={{ color: '#22D3EE', flexShrink: 0 }} />
+                <span style={{ fontSize: 12, color: '#FDE68A', fontWeight: 600 }}>
+                  {shiftBilling.inGrace
+                    ? `Subscription Past Due - 72h Live-Shift Protection Active (${hrsLeft}h Remaining). Cashier, Tournaments, And Close-Day Stay Open.`
+                    : 'Subscription Renewal Required - Protected Live-Shift Surfaces Remain Accessible Until Shift Close.'}
+                </span>
+              </div>
+              {canManageBilling && (
+                <ClubButton
+                  compact
+                  onClick={() => router.push('/commander/settings?tab=subscription')}
+                >
+                  Update Billing
+                </ClubButton>
+              )}
+            </div>
+          );
+        })()}
+
         {/* ── OFFLINE DETECTION BANNER ── */}
         {isOffline && (
           <div className="cmd-status-banner cmd-status-banner--danger" data-offline-banner="" style={{
