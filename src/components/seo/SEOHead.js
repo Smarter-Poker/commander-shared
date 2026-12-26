@@ -32,6 +32,20 @@ export function toJsonLdDocument(jsonLd) {
     return { '@context': 'https://schema.org', ...jsonLd };
 }
 
+/**
+ * Serialize JSON-LD safely for embedding inside an HTML <script> element.
+ * Escapes `<`, `>`, `&`, U+2028, and U+2029 as unicode escapes so user-authored
+ * strings containing `</script>` or `<!--` can never break out of `<head>`.
+ */
+export function serializeJsonLd(jsonLd) {
+    return JSON.stringify(toJsonLdDocument(jsonLd))
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/&/g, '\\u0026')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
+}
+
 export default function SEOHead({
     title,
     description,
@@ -92,7 +106,7 @@ export default function SEOHead({
             {jsonLd && (
                 <script
                     type="application/ld+json"
-                    dangerouslySetInnerHTML={{ __html: JSON.stringify(toJsonLdDocument(jsonLd)) }}
+                    dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
                 />
             )}
 
