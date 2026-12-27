@@ -29,7 +29,7 @@ test('Phase 3 routes enforce 31 U.S.C. 5318(g)(2) SAR No-Tipping-Off isolation, 
   assert.equal(isSensitiveRoute('/commander/sar-vault'), true);
   assert.equal(canRoleAccessRoute('owner', '/commander/sar-vault'), true);
   assert.equal(canRoleAccessRoute('manager', '/commander/sar-vault'), true);
-  for (const forbiddenRole of ['dualrate', 'floor', 'brush', 'cashier', 'dealer', 'security']) {
+  for (const forbiddenRole of ['admin', 'dualrate', 'floor', 'brush', 'cashier', 'dealer', 'security']) {
     assert.equal(
       canRoleAccessRoute(forbiddenRole, '/commander/sar-vault'),
       false,
