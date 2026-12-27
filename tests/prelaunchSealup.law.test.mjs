@@ -144,3 +144,13 @@ test('H-26, L-12, M-02 & Shared Cross-Origin Player Contracts', () => {
   assert.equal(notif.type, 'seat_called');
   assert.equal(notif.venue_name, 'Lodge');
 });
+
+test('Player card accepts the Commander 24-character base64url signature shape', () => {
+  const prefix = 'CMDPLR1.11111111-2222-3333-4444-555555555555.1234567.';
+  const signature = 'aZ_-0123456789abcdefghij';
+  assert.equal(isSignedPlayerCardQr(prefix + signature), true);
+  for (const invalid of ['', signature.slice(1), signature + 'a', signature.replace('_', '/')]) {
+    assert.equal(isSignedPlayerCardQr(prefix + invalid), false);
+  }
+  assert.equal(isSignedPlayerCardQr(prefix.replace('11111111', '--------') + signature), false);
+});
