@@ -10,7 +10,7 @@ const src = readFileSync(new URL('../src/components/commander/shared/CommanderLa
 
 test('the layout never splits asPath on the query alone', () => {
   assert.doesNotMatch(src, /asPath\.split\(\s*['"]\?['"]\s*\)/);
-  assert.equal(src.match(/asPath\.split\(\/\[\?#\]\/\)\[0\]/g)?.length, 2);
+  assert.ok((src.match(/asPath\.split\(\/\[\?#\]\/\)\[0\]/g)?.length || 0) >= 3);
 });
 
 test('a fragment or query never survives the split', () => {

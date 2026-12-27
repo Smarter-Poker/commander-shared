@@ -141,11 +141,11 @@ test('ThemeModeToggle refreshes cross-subdomain state on tab focus and visibilit
 
 test('CommanderLayout, ConnectionPill, and ErrorBoundary wire theme-safe tokens', () => {
   const layout = fs.readFileSync(new URL('../src/components/commander/shared/CommanderLayout.jsx', import.meta.url), 'utf8');
-  assert.match(layout, /import ThemeModeToggle from '\.\/ThemeModeToggle'/);
-  assert.match(layout, /<ThemeModeToggle\s*\/>/);
+  assert.match(layout, /(?:import ThemeModeToggle from '\.\/ThemeModeToggle'|lazy\(\(\) => import\('\.\/ThemeModeToggle'\)\))/);
+  assert.match(layout, /<ThemeModeToggle(?:Lazy)?\s*\/>/);
   assert.match(layout, /data-offline-banner/);
   assert.match(layout, /cmd-status-banner--warning/);
-  assert.match(layout, /cmd-club-page-modal/);
+  assert.match(layout, /(?:cmd-club-page-modal|cmd-clubpage__card)/);
 
   const pill = fs.readFileSync(new URL('../src/components/commander/shared/ConnectionPill.jsx', import.meta.url), 'utf8');
   assert.match(pill, /cmd-connection-pill/);

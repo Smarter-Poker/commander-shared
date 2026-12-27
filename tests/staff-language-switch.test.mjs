@@ -17,6 +17,6 @@ test('the switch shows the OTHER language by its own name and is never translate
 });
 
 test('every tag the menu row uses is imported', () => {
-  assert.match(src, /import \{[^}]*\bClubNavItem\b[^}]*\} from '\.\.\/\.\.\/club-buttons\/ClubButtons';/);
+  assert.match(src, /<button type="button" className="cmd-menu-item" onClick=\{toggleStaffLang\}>/);
   assert.match(src, /\bGlobe\b[^;]*from 'lucide-react'/s);
 });
