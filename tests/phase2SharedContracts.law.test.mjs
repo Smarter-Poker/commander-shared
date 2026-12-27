@@ -48,7 +48,7 @@ test('logRedaction and apiErrorHandler scrub JWTs, secret keys, PINs, and TINs',
   assert.ok(!clean.includes('4829'));
   assert.ok(!clean.includes('123-45-6789'));
   assert.ok(!clean.includes('sk_live_'));
-  assert.equal(redactErrorForLog({ secret: 'x' }).message, 'Unknown error');
+  assert.equal(redactErrorForLog({ secret: 'x' }).message, 'Unknown Error');
 
   const log = t.mock.method(console, 'error', () => {});
   reportApiError(new Error('bad pin_code=9182'), { method: 'POST', url: '/api/staff/verify-pin?token=abc' });
