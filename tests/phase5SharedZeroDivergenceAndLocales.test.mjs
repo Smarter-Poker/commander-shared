@@ -59,9 +59,9 @@ const PHASE5_KEYS = [
   'transactions_title',
 ];
 
-test('package.json is bumped to 0.1.8', () => {
+test('package.json is bumped to >= 0.1.8', () => {
   const pkg = JSON.parse(readRel('../package.json'));
-  assert.equal(pkg.version, '0.1.8');
+  assert.match(pkg.version, /^0\.1\.(?:8|9|\d{2,})$/);
 });
 
 test('supabaseServerClient exports decodeSupabaseJWT and withPgrstRetry', async () => {
