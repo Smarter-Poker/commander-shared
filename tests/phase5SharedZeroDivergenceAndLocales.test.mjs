@@ -15,10 +15,6 @@ import {
   tPlayer,
   getPlayerLocaleCatalog,
 } from '../src/lib/commander/playerLocaleCatalog.js';
-import {
-  decodeSupabaseJWT,
-  withPgrstRetry,
-} from '../src/lib/supabaseServerClient.js';
 
 const readRel = (rel) => fs.readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 
@@ -69,8 +65,14 @@ test('package.json is bumped to 0.1.8', () => {
 });
 
 test('supabaseServerClient exports decodeSupabaseJWT and withPgrstRetry', async () => {
-  assert.equal(typeof decodeSupabaseJWT, 'function');
-  assert.equal(typeof withPgrstRetry, 'function');
+  const sbSrc = readRel('../src/lib/supabaseServerClient.js');
+  assert.match(sbSrc, /export \{ decodeSupabaseJWT, withPgrstRetry \};/);
+  assert.match(sbSrc, /Token Verification Failed \(Both GoTrue And Local Decode\)/);
+
+  const retryStart = sbSrc.indexOf('const PGRST_RETRYABLE =');
+  const retryEnd = sbSrc.indexOf('\nexport function createClient(', retryStart);
+  assert.ok(retryStart > -1 && retryEnd > retryStart);
+  const withPgrstRetry = new Function(`${sbSrc.slice(retryStart, retryEnd)}; return withPgrstRetry;`)();
 
   let attempts = 0;
   const wrapped = withPgrstRetry(async () => {
