@@ -56,7 +56,16 @@ function ensureSupabaseClient() {
 }
 import { broadcastSync, listenBroadcast } from '../broadcastSync';
 import useAdaptivePoll from '../../hooks/useAdaptivePoll';
-import { createRealtimeTabMultiplexer } from './realtimeTabMultiplexer';
+
+let muxLoader = null;
+function loadMultiplexerFactory() {
+    if (!muxLoader) {
+        muxLoader = import('./realtimeTabMultiplexer')
+            .then((m) => m.createRealtimeTabMultiplexer || null)
+            .catch(() => { muxLoader = null; return null; });
+    }
+    return muxLoader;
+}
 
 // ─── Constants ─────────────────────────────────────────────────
 const CHANNEL_NAME = 'commander-sync';
@@ -143,40 +152,48 @@ const channelManager = {
     // venueId → { channel, subscribers: Set<callback>, tables: Set<string>, upstreamTables: Set<string>|null, reconnects: number }
     venues: {},
     _mux: null,
+    _muxLoading: null,
 
-    _ensureMux() {
-        if (this._mux) return this._mux;
-        this._mux = createRealtimeTabMultiplexer({
-            tabId: TAB_ID,
-            onLeaderConnect: (venueKey, unionTables) => {
-                const entry = this.venues[venueKey];
-                if (!entry) return;
-                entry.upstreamTables = new Set(unionTables);
-                ensureSupabaseClient();
-                this._connect(venueKey);
-            },
-            onLeaderDisconnect: (venueKey) => {
-                const entry = this.venues[venueKey];
-                if (entry) entry.upstreamTables = null;
-                this._disconnect(venueKey);
-            },
-            onRemoteEntityEvent: (venueKey, entity, _table, lastEventAt) => {
-                const entry = this.venues[venueKey];
-                if (!entry) return;
-                entry.lastEventAt = lastEventAt || Date.now();
-                entry.subscribers.forEach(cb => {
-                    try { cb(entity); } catch { /* ignore */ }
-                });
-            },
-            onRemoteStatus: (venueKey, state) => {
-                const entry = this.venues[venueKey];
-                if (!entry) return;
-                entry.status = state?.status || null;
-                entry.lastEventAt = Number(state?.lastEventAt) || 0;
-                this._notifyWatchers(venueKey);
-            },
+    _ensureMuxAsync() {
+        if (this._mux) return Promise.resolve(this._mux);
+        if (this._muxLoading) return this._muxLoading;
+        this._muxLoading = loadMultiplexerFactory().then((factory) => {
+            this._muxLoading = null;
+            if (!factory) return null;
+            if (this._mux) return this._mux;
+            this._mux = factory({
+                tabId: TAB_ID,
+                onLeaderConnect: (venueKey, unionTables) => {
+                    const entry = this.venues[venueKey];
+                    if (!entry) return;
+                    entry.upstreamTables = new Set(unionTables);
+                    ensureSupabaseClient();
+                    this._connect(venueKey);
+                },
+                onLeaderDisconnect: (venueKey) => {
+                    const entry = this.venues[venueKey];
+                    if (entry) entry.upstreamTables = null;
+                    this._disconnect(venueKey);
+                },
+                onRemoteEntityEvent: (venueKey, entity, _table, lastEventAt) => {
+                    const entry = this.venues[venueKey];
+                    if (!entry) return;
+                    entry.lastEventAt = lastEventAt || Date.now();
+                    entry.subscribers.forEach(cb => {
+                        try { cb(entity); } catch { /* ignore */ }
+                    });
+                },
+                onRemoteStatus: (venueKey, state) => {
+                    const entry = this.venues[venueKey];
+                    if (!entry) return;
+                    entry.status = state?.status || null;
+                    entry.lastEventAt = Number(state?.lastEventAt) || 0;
+                    this._notifyWatchers(venueKey);
+                },
+            });
+            return this._mux;
         });
-        return this._mux;
+        return this._muxLoading;
     },
 
     /**
@@ -187,7 +204,6 @@ const channelManager = {
      */
     subscribe(venueId, tables, callback) {
         const key = String(venueId);
-        const mux = this._ensureMux();
 
         if (!this.venues[key]) {
             // First subscriber for this venue - create the entry
@@ -208,7 +224,12 @@ const channelManager = {
                 lastEventAt: 0,
             };
             this.venues[key].subscribers.add(callback);
-            mux.joinVenue(key, Array.from(this.venues[key].tables));
+            this._ensureMuxAsync().then((mux) => {
+                const cur = this.venues[key];
+                if (!cur) return;
+                if (mux) mux.joinVenue(key, Array.from(cur.tables));
+                else { ensureSupabaseClient(); this._connect(key); }
+            });
         } else {
             const entry = this.venues[key];
             entry.subscribers.add(callback);
@@ -217,7 +238,12 @@ const channelManager = {
             const hadAllTables = tables.every(t => entry.tables.has(t));
             if (!hadAllTables) {
                 tables.forEach(t => entry.tables.add(t));
-                mux.joinVenue(key, Array.from(entry.tables));
+                this._ensureMuxAsync().then((mux) => {
+                    const cur = this.venues[key];
+                    if (!cur) return;
+                    if (mux) mux.joinVenue(key, Array.from(cur.tables));
+                    else this._connect(key);
+                });
             }
         }
     },
