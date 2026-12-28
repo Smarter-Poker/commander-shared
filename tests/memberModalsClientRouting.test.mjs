@@ -98,7 +98,7 @@ test('ScanMemberModal uses Next.js useRouter and client-side navigation for wait
     const profileBody = scanSrc.slice(profileIdx, cashierIdx);
     const cashierBody = scanSrc.slice(cashierIdx, openCheckIdx);
 
-    assert.match(waitlistBody, /navigateCommanderRoute\(\s*`\/commander\/waitlist\/desk\?member=\$\{encodeURIComponent\(name\)\}&member_id=\$\{encodeURIComponent\(member\.id\)\}`,\s*\{\s*router,\s*onNavigate\s*\}/);
+    assert.match(waitlistBody, /navigateCommanderRoute\(\s*`\/commander\/waitlist\/desk\?member_id=\$\{encodeURIComponent\(member\.id\)\}`,\s*\{\s*router,\s*onNavigate\s*\}/);
     assert.match(profileBody, /navigateCommanderRoute\(\s*`\/commander\/members\/\$\{encodeURIComponent\(member\.id\)\}`,\s*\{\s*router,\s*onNavigate\s*\}/);
     assert.match(cashierBody, /navigateCommanderRoute\(\s*`\/commander\/cashier\?action=addtime&member_id=\$\{encodeURIComponent\(member\.id\)\}`,\s*\{\s*router,\s*onNavigate\s*\}/);
 });
