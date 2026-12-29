@@ -73,6 +73,47 @@ async function loadCommanderFetch() {
   return import(`data:text/javascript;base64,${Buffer.from(src).toString('base64')}`);
 }
 
+test('a separate admin PIN challenge stays local and leaves the original refusal readable', async () => {
+  const { commanderFetch } = await loadCommanderFetch();
+  const staff = JSON.stringify({ user_id: 'u1', venue_id: 77, role: 'owner', sig: 'fixture', session_ts: Date.now() });
+  localStorage.setItem('commander_staff', staff);
+  const events = [];
+  globalThis.dispatchEvent = e => events.push(e.type);
+  const challenge = () => Response.json({ error: 'Admin PIN Required' }, {
+    status: 401, headers: { 'X-Commander-Admin-Pin': 'required' },
+  });
+  globalThis.fetch = async url => { fetchCalls.push(url); return challenge(); };
+  for (const url of ['/api/commander/admin/venue-snapshots?venue_id=77', '/api/admin/venue-snapshots']) {
+    const response = await commanderFetch(url);
+    assert.equal(response.status, 401);
+    assert.deepEqual(await response.json(), { error: 'Admin PIN Required' });
+  }
+  assert.equal(fetchCalls.length, 2, 'no renewal or retry on an unrelated PIN challenge');
+  assert.deepEqual(events, []);
+  assert.equal(sessionStorage.getItem('commander_return_url'), null);
+  assert.equal(localStorage.getItem('commander_staff'), staff);
+});
+
+test('ordinary staff failures, unrelated paths and unrelated origins still announce unauthorized', async () => {
+  const { commanderFetch } = await loadCommanderFetch();
+  for (const [url, marker, message = 'Admin PIN Required'] of [
+    ['/api/commander/admin/venue-snapshots', ''],
+    ['/api/commander/admin/venue-snapshots', 'invalid'],
+    ['/api/commander/admin/venue-snapshots', 'required', 'Staff Authentication Required'],
+    ['/api/commander/system-info', 'required'],
+    ['https://other.invalid/api/admin/venue-snapshots', 'required'],
+  ]) {
+    delete window.__commander_401_at;
+    const events = [];
+    globalThis.dispatchEvent = e => events.push(e.type);
+    globalThis.fetch = async () => Response.json({ error: message }, {
+      status: 401, headers: { 'X-Commander-Admin-Pin': marker },
+    });
+    assert.equal((await commanderFetch(url)).status, 401);
+    assert.deepEqual(events, ['commander:unauthorized']);
+  }
+});
+
 test('commanderFetch preserves FormData multipart boundary, deduplicates headers case-insensitively, and sets Content-Type on DELETE with JSON body', async () => {
   const { commanderFetch } = await loadCommanderFetch();
   localStorage.setItem('smarter-poker-auth', JSON.stringify({ access_token: 'live-jwt' }));
