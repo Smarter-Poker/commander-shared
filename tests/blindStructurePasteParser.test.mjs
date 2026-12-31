@@ -25,6 +25,8 @@ test('blindStructurePasteParser parses flyer blinds, breaks, CSV rows, and tourn
   assert.equal(levels[2].is_break, true);
 
   const meta = extractBlindSheetMetadata(flyer);
-  assert.equal(meta.startingChips, 20000);
-  assert.equal(meta.guaranteedPool, 10000);
+  assert.equal(meta.startingStack, 20000);
+  assert.equal(meta.guarantee, 10000);
+  assert.equal(meta.buyIn, 150);
+  assert.equal(meta.lateRegLevels, 8);
 });
