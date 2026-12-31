@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  parseBlindStructureText,
+  extractBlindSheetMetadata,
+} from '../src/lib/commander/blindStructurePasteParser.js';
+
+test('blindStructurePasteParser parses flyer blinds, breaks, CSV rows, and tournament metadata deterministically', () => {
+  const flyer = [
+    '$150 Buy-In ($125 + $25)',
+    '20,000 Starting Stack | $10,000 Guaranteed',
+    'Late Reg Through Level 8',
+    'Level 1: 100/200 (200) 20m',
+    'Level 2: 200/400 (400) 20m',
+    'Break 15 min',
+    '3, "300", "600", "600", 20',
+  ].join('\n');
+
+  const levels = parseBlindStructureText(flyer);
+  assert.ok(Array.isArray(levels));
+  assert.ok(levels.length >= 4);
+  assert.equal(levels[0].small_blind, 100);
+  assert.equal(levels[0].big_blind, 200);
+  assert.equal(levels[0].ante, 200);
+  assert.equal(levels[2].is_break, true);
+
+  const meta = extractBlindSheetMetadata(flyer);
+  assert.equal(meta.startingStack, 20000);
+  assert.equal(meta.guarantee, 10000);
+  assert.equal(meta.buyIn, 150);
+  assert.equal(meta.lateRegLevels, 8);
+});
