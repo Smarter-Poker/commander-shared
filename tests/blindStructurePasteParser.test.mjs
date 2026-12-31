@@ -1,9 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   parseBlindStructureText,
   extractBlindSheetMetadata,
 } from '../src/lib/commander/blindStructurePasteParser.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 test('blindStructurePasteParser parses flyer blinds, breaks, CSV rows, and tournament metadata deterministically', () => {
   const flyer = [
@@ -29,4 +34,16 @@ test('blindStructurePasteParser parses flyer blinds, breaks, CSV rows, and tourn
   assert.equal(meta.guarantee, 10000);
   assert.equal(meta.buyIn, 150);
   assert.equal(meta.lateRegLevels, 8);
+});
+
+test('BlindStructureEditor import drawer preserves Import From TTD heading contract and distinct Import Schedule CTA', () => {
+  const editorPath = path.resolve(
+    __dirname,
+    '../src/components/commander/tournaments/BlindStructureEditor.jsx',
+  );
+  const src = fs.readFileSync(editorPath, 'utf8');
+  assert.match(src, /Import From TTD/i);
+  assert.match(src, /Paste Blind Sheet \(15-Sec Import\)/);
+  assert.doesNotMatch(src, /Auto-Build Structure/);
+  assert.match(src, /Import Schedule/);
 });
