@@ -190,3 +190,22 @@ test('BlindStructureEditor and CreateTournamentModal expose BBA, +5 extend, dinn
   assert.match(modal, /broadcast_to_smarter: postToClubPage,/);
   assert.doesNotMatch(modal, /#(F59E0B|F97316|A855F7|1877F2)/i);
 });
+
+test('no template plays longer than two hours without a break, and added breaks leave the rest alone', async () => {
+  const { withScheduledBreaks } = await import('../src/lib/commander/structureValidation.js');
+  const { TOURNAMENT_TEMPLATES } = await import('../src/components/commander/tournaments/tournamentTemplates.js');
+  for (const template of TOURNAMENT_TEMPLATES) {
+    let played = 0;
+    for (const row of template.blind_structure) {
+      played = row.is_break ? 0 : played + Number(row.duration);
+      assert.ok(played <= 120, `${template.id} plays ${played} minutes without a break`);
+    }
+    assert.ok(!template.blind_structure.at(-1).is_break, `${template.id} ends on a level`);
+  }
+  const levels = Array.from({ length: 16 }, (_, i) => ({ level: i + 1, small_blind: 100, big_blind: 200, duration_minutes: 15 }));
+  const out = withScheduledBreaks(levels);
+  assert.deepEqual(out.map((row, i) => (row.is_break ? i : -1)).filter((i) => i >= 0), [8]);
+  assert.deepEqual(out.filter((row) => !row.is_break), levels);
+  assert.deepEqual(withScheduledBreaks(out), out);
+  assert.deepEqual(withScheduledBreaks([]), []);
+});
